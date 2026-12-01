@@ -18,7 +18,7 @@ are in the <a href="{% url 'administration:audit' %}?action=user.">audit log</a>
   <tbody>
   {% for a in by_account %}
   <tr>
-    <th scope="row">{{ a.email }}</th>
+    <th scope="row">{{ a.user|person }}</th>
     <td class="num">{{ a.signins }}</td>
     <td class="num">{{ a.failed }}</td>
     <td class="nowrap">{% if a.last_signin %}{{ a.last_signin|datetime_words }}{% else %}{% include "ui/dash.html" %}{% endif %}</td>
@@ -62,7 +62,7 @@ are in the <a href="{% url 'administration:audit' %}?action=user.">audit log</a>
   {% for v in page %}
   <tr>
     <td class="nowrap">{{ v.at|datetime_words }}</td>
-    <td>{{ v.user.email }}</td>
+    <td>{{ v.user|person }}</td>
     <td>{% if v.community %}Community{% elif v.organisation %}{{ v.organisation.code }}{% else %}{% include "ui/dash.html" %}{% endif %}</td>
     <td><code>{{ v.path }}</code></td>
     <td class="num">{{ v.status }}</td>

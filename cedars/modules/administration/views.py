@@ -1033,6 +1033,9 @@ def activity(request):
         a["views"], a["days"], a["last_seen"] = r["n"], r["days"], r["last"]
     for r in views_qs.values("user", "organisation__code", "community").annotate(n=Count("id")).order_by("user", "-n"):
         accounts[r["user"]]["acted"].append((_acted_for(r["organisation__code"], r["community"]), r["n"]))
+    people = User.objects.in_bulk(accounts)
+    for pk, a in accounts.items():
+        a["user"] = people.get(pk)
     by_account = sorted(  # the most recently used first
         accounts.values(), key=lambda a: max((t.timestamp() for t in (a["last_seen"], a["last_signin"]) if t), default=0), reverse=True
     )
