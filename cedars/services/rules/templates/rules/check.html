@@ -1,14 +1,5 @@
 {% extends "core/base.html" %}
-{% block title %}Check a file<section aria-labelledby="other-h">
-<h2 id="other-h">Other ways to check</h2>
-<ul>
-  <li><strong>From your own system, through the API.</strong> <code>POST /api/v1/rules/check</code> with the file, the module (<code>claims</code> or <code>budgets</code>), the table, and optionally the rule set's ID and the filing year returns these findings as JSON or CSV. Use an API token from your <a href="{% url 'administration:account' %}">account page</a>; the <a href="{% url 'api-schema' %}">API description</a> lists the fields.</li>
-  <li><strong>Without sending a file.</strong> Each rule set's page offers its rules as JSON with how each rule is checked and the value lists it reads, for checking files in your own systems. {% for ch in choices %}{% if ch.in_force %}<a href="{% url 'rules:json' ch.in_force.pk %}">{{ ch.checker.label }} rules of the current specification (JSON)</a>{% if not forloop.last %}; {% endif %}{% endif %}{% endfor %}.</li>
-  <li><strong>With ReCET installed.</strong> <code>recet preflight --preflight-only --filing-validation claims --filing-year 2028 --measures Measure.csv</code> (or <code>budget_filing</code>) runs CEDARS' rules as the engine release ships them. When this site's version is newer than the engine's, the page, the API or the JSON give the rules this site checks filings against.</li>
-</ul>
-<p class="small muted">The upload also runs the module's checks that need the whole filing (its other tables, earlier confirmations, eTRM's values for deemed claims, the program registry), so a file that passes here can still get findings on upload.</p>
-</section>
-{% endblock %}
+{% block title %}Check a file{% endblock %}
 {% block content %}
 <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'rules:index' %}">Validation rules</a></li></ol></nav>
 <div class="page-title"><h1>Check a file before you file it</h1>{% page_help "rules/check" %}</div>
