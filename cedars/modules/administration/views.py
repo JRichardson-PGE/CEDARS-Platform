@@ -974,6 +974,94 @@ def audit_log(request):
     return render(request, "administration/audit.html", {"page": page, "form": form, "query": query.urlencode()})
 
 
+# --- sign-ins and page views
+
+
+SIGN_IN_ACTIONS = ("user.signed_in", "user.sign_in_failed")
+
+
+def _acted_for(code, community) -> str:
+    return "Community" if community else (code or "No organization")
+
+
+@login_required
+def activity(request):
+    """Who uses the site: each account's sign-ins (audited everywhere) and the pages it opened with the organization it acted for (only
+    where page views are recorded), with a summary per account and per organization. CPUC system administrators only."""
+    _require_sysadmin(request)
+    from django.conf import settings
+    from django.db.models import Count, Max
+    from django.db.models.functions import TruncDate
+
+    from cedars.services.audit.models import PageView
+
+    views_qs = PageView.objects.all()
+    signins = AuditEvent.objects.filter(action__in=SIGN_IN_ACTIONS, actor__isnull=False)
+    orgs = list(Organisation.objects.order_by("code"))
+    form = forms.ActivityFilterForm(request.GET or None, organisations=orgs)
+    if form.is_valid():
+        d = form.cleaned_data
+        if d["account"]:
+            views_qs = views_qs.filter(user__email__icontains=d["account"])
+            signins = signins.filter(actor_label__icontains=d["account"])
+        if d["organisation"] == forms.ActivityFilterForm.COMMUNITY:
+            views_qs = views_qs.filter(community=True)
+        elif d["organisation"]:
+            views_qs = views_qs.filter(organisation__code=d["organisation"])
+        if d["since"]:
+            views_qs, signins = views_qs.filter(at__date__gte=d["since"]), signins.filter(at__date__gte=d["since"])
+        if d["until"]:
+            views_qs, signins = views_qs.filter(at__date__lte=d["until"]), signins.filter(at__date__lte=d["until"])
+        if d["organisation"]:  # sign-ins name no organization: only the accounts that opened pages for it
+            signins = signins.filter(actor__in=views_qs.values("user"))
+
+    accounts: dict[int, dict] = {}
+
+    def row(pk, email):
+        blank = {"email": email, "signins": 0, "failed": 0, "last_signin": None, "views": 0, "days": 0, "last_seen": None, "acted": []}
+        return accounts.setdefault(pk, blank)
+
+    for r in signins.values("actor", "actor__email", "action").annotate(n=Count("id"), last=Max("at")):
+        a = row(r["actor"], r["actor__email"])
+        if r["action"] == "user.signed_in":
+            a["signins"], a["last_signin"] = r["n"], r["last"]
+        else:
+            a["failed"] = r["n"]
+    per_account = views_qs.values("user", "user__email").annotate(n=Count("id"), days=Count(TruncDate("at"), distinct=True), last=Max("at"))
+    for r in per_account:
+        a = row(r["user"], r["user__email"])
+        a["views"], a["days"], a["last_seen"] = r["n"], r["days"], r["last"]
+    for r in views_qs.values("user", "organisation__code", "community").annotate(n=Count("id")).order_by("user", "-n"):
+        accounts[r["user"]]["acted"].append((_acted_for(r["organisation__code"], r["community"]), r["n"]))
+    people = User.objects.in_bulk(accounts)
+    for pk, a in accounts.items():
+        a["user"] = people.get(pk)
+    by_account = sorted(  # the most recently used first
+        accounts.values(), key=lambda a: max((t.timestamp() for t in (a["last_seen"], a["last_signin"]) if t), default=0), reverse=True
+    )
+    by_org = [
+        {"name": _acted_for(r["organisation__code"], r["community"]), "title": r["organisation__name"] or "", **r}
+        for r in views_qs.values("organisation__code", "organisation__name", "community")
+        .annotate(n=Count("id"), accounts=Count("user", distinct=True), last=Max("at"))
+        .order_by("-n")
+    ]
+    page = Paginator(views_qs.select_related("user", "organisation").order_by("-at", "-id"), 50).get_page(request.GET.get("page"))
+    query = request.GET.copy()
+    query.pop("page", None)
+    return render(
+        request,
+        "administration/activity.html",
+        {
+            "form": form,
+            "by_account": by_account,
+            "by_org": by_org,
+            "page": page,
+            "query": query.urlencode(),
+            "recording": bool(getattr(settings, "CEDARS_PAGE_VIEWS", False)),
+        },
+    )
+
+
 # --- role templates
 
 

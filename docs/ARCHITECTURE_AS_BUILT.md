@@ -248,6 +248,7 @@ never from files: the database URLs, storage, the calculation backend, limits an
 | `CEDARS_ISSUE_REPOSITORY`, `CEDARS_ISSUE_WEBHOOK_SECRET` | blank | The developers' issue tracker (`owner/repository` on GitHub) that a ready work item's issue is started in, and the secret that tracker signs its events with; with both set the site takes signed events at `/hooks/issue-tracker/` ([Work items](#143-work-items-and-the-backlog)) |
 | `CEDARS_TESTING` | off (on in dev, test and the sandbox) | Testing on the site: testers step through the loaded test scripts and record results. Never on in production |
 | `CEDARS_VIEW_SWITCHING` | off (on in dev and the sandbox) | Switching views: an account holds only the acting organization's permissions, and may take the community view from the header ([5.3](#53-signing-in-and-acting-for-an-organization)). Never on in production |
+| `CEDARS_PAGE_VIEWS` | off (on in the sandbox) | Page views: each page a signed-in account opens is recorded with the organization it acted for (`PageView`, [5.3](#53-signing-in-and-acting-for-an-organization)), shown on Sign-ins and page views. Sign-ins are audited everywhere, whatever this says |
 | `ETRM_DATABASE_URL`, `ETRM_SYNC_RETRY_MINUTES` | blank; 10, 30 | The eTRM source and the nightly sync's retries |
 | `IMPACT_PROFILE_TERRITORIES`, `LOAD_SHAPE_FIRST_START` | PGE, SCE, SCG, SDGE; 2027-01-01 | First-run defaults only: CPUC administrators change both on Impact profiles' Settings page (`impact_profiles/policy.py`, `LibrarySettings`, one row per change) |
 | `CEDARS_REQUIRE_MFA` | on (only dev may turn it off) | Every account needs a second factor |
@@ -292,7 +293,7 @@ The apps, in `INSTALLED_APPS` order:
 | --- | --- | --- |
 | Core | `cedars.core` | Base templates and static files, the header and its menus (`nav.py`), page help and tours (`page_help.py`), Help and the FAQ, site search (`search.py`), My queue (`queue.py`), Your work (`yourwork.py`), sortable and paged tables (`tables.py`), compact tick lists (`tick_lists.py`, with `TickListInput` for a form field), the shared program, field and member pickers (`pickers.py`, `ProgramsField` for several programs in a form; choices read from the registry, dictionary and accounts services), the two-list column picker every page that chooses columns uses (`core/_field_picker.html` and `core/field_picker.js`, loaded on every page: a catalog of columns with groups and definitions on the left, searched by name and definition, the chosen columns on the right in the order chosen or the catalog's order, filling the page's own text box or hidden comma field; an id prefix per picker so a page holds two; without scripts the page's own tick boxes; on output templates, Results and Compare, record downloads, the cost-test builder's input streams and the publication scan settings' columns left out, over the current data dictionary there), health checks (`health.py`), object storage (`storage.py`), uploads (`uploads.py`), accessible workbooks (`workbooks.py`), zip streaming, the API base and `/healthz`; the database cache table `cedars_cache` (migration) |
 | Service | `cedars.services.accounts` | Users, organizations and their codes, memberships, grants, role templates, access requests, recertification, access policy, API tokens, sign-in middleware |
-| Service | `cedars.services.audit` | The append-only audit trail, the request context it stamps on every event, and each action in words (`words`) for the histories and the audit log |
+| Service | `cedars.services.audit` | The append-only audit trail, the request context it stamps on every event, each action in words (`words`) for the histories and the audit log, sign-ins, sign-outs and failed sign-ins (`audit/signals.py`), and the page views of signed-in accounts where they are recorded (`PageView`, `PageViewMiddleware`) |
 | Service | `cedars.services.registry` | Programs and their effective-dated versions, statewide leads and IDs that follow a statewide program, filing cycles, reporting periods, statewide allocation versions, program change policy and requests, goal sets; the operating budget, reported spend, program records and evaluation hooks |
 | Service | `cedars.services.dictionary` | Field catalog versions (the engine's and the platform's own records), aliases, usages, value lists, field retirement, templates and schemas, the legacy crosswalk |
 | Service | `cedars.services.rules` | Rule sets and rules as data, run by the engine's rule runner; the pre-upload checker; the list of checks written in code |
@@ -449,6 +450,8 @@ erDiagram
   Organisation |o--o{ ApiToken : "acts for"
   User |o--o{ AuditEvent : actor
   Organisation |o--o{ AuditEvent : "active organization"
+  User ||--o{ PageView : opened
+  Organisation |o--o{ PageView : "acted for"
   User {
     string email UK
     string name
@@ -476,6 +479,13 @@ erDiagram
     json before
     json after
     string assurance
+  }
+  PageView {
+    datetime at
+    string path
+    string view_name
+    bool community
+    int status
   }
 ```
 
@@ -1143,7 +1153,7 @@ erDiagram
 | App | Models |
 | --- | --- |
 | accounts | `User`, `Organisation`, `OrganisationCode`, `Membership`, `RoleTemplate`, `Grant`, `AccessRequest`, `RecertificationCampaign`, `RecertificationItem`, `AccessPolicy`, `PolicyChange`, `ApiToken` |
-| audit | `AuditEvent` |
+| audit | `AuditEvent`, `PageView` |
 | registry | `Program`, `ProgramVersion`, `FilingCycle`, `ReportingPeriod`, `AllocationVersion`, `AllocationEntry`, `AllocationShare`, `ProgramChangePolicy`, `ProgramChangeRequest`, `GoalSet`, `Goal`, `GoalCountingRule` |
 | dictionary | `CatalogVersion`, `Field`, `Alias`, `FieldRename`, `Usage`, `ValueList`, `ValueListVersion`, `Code` |
 | rules | `RuleSet`, `Rule`, `CheckJob` |
@@ -1261,7 +1271,8 @@ flowchart TD
   act --> mfa{"RequireMFAMiddleware:<br/>second factor set up?"}
   mfa -- "no" --> setup["Sent to the second-factor<br/>set-up page (Help aside),<br/>then recovery codes and Continue"]
   mfa -- "yes" --> auditctx["AuditContextMiddleware:<br/>who, organization, assurance<br/>for every audit event"]
-  auditctx --> view["View"]
+  auditctx --> pv["PageViewMiddleware:<br/>after the view, a PageView for a<br/>signed-in page (CEDARS_PAGE_VIEWS)"]
+  pv --> view["View"]
   view --> perm{"has_permission(user,<br/>organization, module.action)"}
   perm -- "no" --> deny["AccessDenied with the<br/>permission it needs"]
   perm -- "yes" --> svc["Service function<br/>(writes an audit event)"]
@@ -1274,6 +1285,14 @@ flowchart TD
   of a member of no organization (`request.community_view`). One test account in the CPUC and every PA (`demo_account --super`) so
   steps through the site as the CPUC, each PA and the public. Without the setting every grant counts, whichever organization the
   account acts for.
+- **Sign-ins and page views** (Administration, Sign-ins and page views, `/admin/activity/`, CPUC system administrators): every sign-in,
+  sign-out and failed sign-in is an audit event on every site (`user.signed_in`, `user.signed_out`, `user.sign_in_failed`; receivers
+  on Django's authentication signals in `audit/signals.py`, which allauth sends too; a failed one names the address typed, and the
+  account when it is one, never the password). Where `CEDARS_PAGE_VIEWS` is on (the sandbox and demo), `PageViewMiddleware` records
+  each GET a browser asked for as a page (Accept: text/html, as `SessionTimeoutMiddleware` counts use) by a signed-in account, with the
+  organization it acted for or the community view, the path without its query, the view name and the status. Page views are not audit
+  events: they change nothing, live in their own table and are deleted after the `page_view` retention period (90 days by default).
+  The page sums both per account and per organization acted for, so the shared test accounts show which groups use them.
 - Sign-in is django-allauth: email and password with a second factor (TOTP, WebAuthn security keys, recovery codes) for every account,
   or a federating organization's directory over OpenID Connect. Email verification is mandatory and failed sign-ins are rate limited,
   per caller address and per account. A sign-in ends after the session_hours limit and after the session_idle_minutes limit
@@ -2593,6 +2612,8 @@ summarize. A pull request that builds part of a service or module updates its su
 
 - Built: append-only in the database (migration 0002).
 - Log page in Administration.
+- Sign-ins, sign-outs and failed sign-ins audited; page views of signed-in accounts where `CEDARS_PAGE_VIEWS` is on (migration 0004,
+  which seeds retention class `page_view`, 90 days); Sign-ins and page views page in Administration.
 
 #### 17.2.3 Program registry
 

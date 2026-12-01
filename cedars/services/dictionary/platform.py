@@ -155,6 +155,7 @@ TABLES: dict[str, str] = {
 # Every other model, and why the dictionary does not describe it: machinery and access control, not data anyone files or reads.
 NOT_DESCRIBED: dict[str, str] = {
     "accounts.User": "sign-in accounts (identity and access, not filed data)",
+    "audit.PageView": "pages signed-in accounts opened on the sandbox and demo (site usage, not filed data)",
     "accounts.Membership": "access control",
     "accounts.RoleTemplate": "access control",
     "accounts.Grant": "access control",

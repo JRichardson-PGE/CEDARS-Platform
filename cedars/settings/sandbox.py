@@ -12,3 +12,4 @@ DATABASES.pop("vault", None)  # the sandbox never holds PII
 ROBOTS_DISALLOW_ALL = env_bool("ROBOTS_DISALLOW_ALL", True)  # test data only: no crawler reads it
 CEDARS_TESTING = env_bool("CEDARS_TESTING", True)  # where acceptance testing is done
 CEDARS_VIEW_SWITCHING = env_bool("CEDARS_VIEW_SWITCHING", True)  # one test account steps through the site as each organization
+CEDARS_PAGE_VIEWS = env_bool("CEDARS_PAGE_VIEWS", True)  # which test accounts are used, and the pages they open

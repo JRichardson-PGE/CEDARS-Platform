@@ -88,6 +88,7 @@ _VERB_WORDS = {
     "setup_changed": "set-up changed",
     "etrm_indexed": "eTRM permutations indexed",
     "code_added": "code added",
+    "sign_in_failed": "sign-in failed",
 }
 
 
@@ -101,3 +102,12 @@ def words(action: str, *, verb_only: bool = False) -> str:
         return said[:1].upper() + said[1:]
     thing = _SUBJECT_WORDS.get(subject, subject.replace("_", " ").replace("organisation", "organization"))
     return f"{thing[:1].upper()}{thing[1:]} {said}"
+
+
+def expired_page_views(cutoff):
+    """Page views older than the cutoff, for the retention job (record class "page_view"), deleted together: one entry for them all."""
+    from .models import PageView
+
+    old = PageView.objects.filter(at__lt=cutoff)
+    if old.exists():
+        yield f"page_views:before:{cutoff:%Y-%m-%d}", lambda: old.delete()

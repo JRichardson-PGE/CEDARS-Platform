@@ -1,0 +1,76 @@
+{% extends "core/base.html" %}
+{% block title %}Sign-ins and page views{% endblock %}
+{% block content %}
+<div class="page-title"><h1>Sign-ins and page views</h1>{% page_help "administration/activity" %}</div>
+<p>Which accounts use CEDARS, when they sign in, and the pages they open for each organization they act for. Sign-ins are recorded everywhere and
+are in the <a href="{% url 'administration:audit' %}?action=user.">audit log</a> too.
+{% if recording %}Page views are recorded on this site and kept for the page view retention period.{% else %}<strong>Page views are not recorded on this site</strong>, so only sign-ins are shown.{% endif %}</p>
+<form method="get" class="filters">
+  {% for field in form %}{{ field.as_field_group }}{% endfor %}
+  <button type="submit">Apply</button>
+</form>
+
+<h2 id="accounts-h">By account</h2>
+<div class="hscroll" tabindex="0" role="region" aria-labelledby="accounts-h">
+<table class="list" id="by-account">
+  <caption class="sr-only">Each account, the most recently used first</caption>
+  <thead><tr><th scope="col">Account</th><th scope="col" class="num">Sign-ins</th><th scope="col" class="num">Failed sign-ins</th><th scope="col">Last signed in</th><th scope="col" class="num">Pages opened</th><th scope="col" class="num">Days active</th><th scope="col">Last page</th><th scope="col">Acted for (pages)</th></tr></thead>
+  <tbody>
+  {% for a in by_account %}
+  <tr>
+    <th scope="row">{{ a.user|person }}</th>
+    <td class="num">{{ a.signins }}</td>
+    <td class="num">{{ a.failed }}</td>
+    <td class="nowrap">{% if a.last_signin %}{{ a.last_signin|datetime_words }}{% else %}{% include "ui/dash.html" %}{% endif %}</td>
+    <td class="num">{{ a.views }}</td>
+    <td class="num">{{ a.days }}</td>
+    <td class="nowrap">{% if a.last_seen %}{{ a.last_seen|datetime_words }}{% else %}{% include "ui/dash.html" %}{% endif %}</td>
+    <td>{% for name, n in a.acted %}{{ name }} {{ n }}{% if not forloop.last %}, {% endif %}{% empty %}{% include "ui/dash.html" %}{% endfor %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="8">No sign-ins or page views match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2 id="orgs-h">By organization acted for</h2>
+<div class="hscroll" tabindex="0" role="region" aria-labelledby="orgs-h">
+<table class="list" id="by-organization">
+  <caption class="sr-only">Pages opened for each organization, the most first</caption>
+  <thead><tr><th scope="col">Acting for</th><th scope="col" class="num">Accounts</th><th scope="col" class="num">Pages opened</th><th scope="col">Last page</th></tr></thead>
+  <tbody>
+  {% for o in by_org %}
+  <tr>
+    <th scope="row">{{ o.name }}{% if o.title %} <span class="small muted">{{ o.title }}</span>{% endif %}</th>
+    <td class="num">{{ o.accounts }}</td>
+    <td class="num">{{ o.n }}</td>
+    <td class="nowrap">{{ o.last|datetime_words }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="4">No page views match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2 id="pages-h">Pages opened</h2>
+{% pager page query=query label="Page view pages" previous="Newer" next="Older" where="above" %}
+<div class="hscroll" tabindex="0" role="region" aria-labelledby="pages-h">
+<table class="list" id="page-views">
+  <caption class="sr-only">Pages opened, newest first</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">Account</th><th scope="col">Acting for</th><th scope="col">Page</th><th scope="col" class="num">Status</th></tr></thead>
+  <tbody>
+  {% for v in page %}
+  <tr>
+    <td class="nowrap">{{ v.at|datetime_words }}</td>
+    <td>{{ v.user|person }}</td>
+    <td>{% if v.community %}Community{% elif v.organisation %}{{ v.organisation.code }}{% else %}{% include "ui/dash.html" %}{% endif %}</td>
+    <td><code>{{ v.path }}</code></td>
+    <td class="num">{{ v.status }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="5">No page views match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% pager page query=query label="Page view pages" previous="Newer" next="Older" where="below" %}
+{% endblock %}
