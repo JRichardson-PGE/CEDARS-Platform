@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from cedars.modules.budgets import shifts
 from cedars.modules.budgets.models import FundShift
+from cedars.services.registry import service as registry
 from cedars.services.registry.models import FilingCycle
 
 from .conftest import sign_in
@@ -77,3 +78,15 @@ def test_new_fund_shift_offers_the_current_cycle_first(client, filer, cycle):  #
     html = client.get(reverse("budgets:shift_new")).content.decode()
     current = shifts.current_cycle()
     assert current is not None and f'<option value="{current.pk}" selected>' in html
+
+
+def test_the_portion_page_says_when_a_statewide_change_has_no_factors(client, filer, pge, cycle, programs, cpuc_admin):  # noqa: F811
+    p = registry.create_program(cpuc_admin, prg_id="SW_Y", administrator=None, statewide=True, valid_from=date(2020, 1, 1), name="SW Y")
+    registry.set_lead(cpuc_admin, p, pge, "PG&E leads it")
+    sign_in(client, filer)
+    s = shifts.create(filer, pge, cycle, title="t", reason="r")
+    r = client.post(reverse("budgets:shift_statewide", args=[s.pk]), {"prg_id": ["SW_Y"], "year": ["2028"], "amount": ["10"]}, follow=True)
+    html = r.content.decode()
+    # saved, with a warning that it cannot be split, and the portion page says so instead of "nothing to cover"
+    assert "Statewide changes saved." in html and "SW_Y 2028 has no allocation factors" in html
+    assert "PGE's portion cannot be worked out yet." in html and "has nothing to cover" not in html

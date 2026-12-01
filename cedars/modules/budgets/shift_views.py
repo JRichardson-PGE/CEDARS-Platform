@@ -298,6 +298,8 @@ def shift_statewide(request, pk):
         if done is not None:
             if "more" not in request.POST and not problems:
                 messages.success(request, "Statewide changes saved.")
+                for why in shifts.compute_shares(s).problems:
+                    messages.warning(request, f"{why} The shift cannot be submitted until it has them, or the line is changed.")
             return done
     parts = shifts.parts(s)
     return render(
@@ -336,6 +338,7 @@ def shift_lines(request, pk):
             "steps": shifts.steps(s, on=shifts.OWN),
             "problems": problems,
             "mine": mine,
+            "unsplit": shifts.compute_shares(s).problems if mine.statewide_lines else [],
             "owed": -mine.portion,
             "leads": shifts.leads_statewide(s.organisation),
             **_table(request, s, s.organisation, entered, mine.own_lines, shifts.OWN, mine.portion),
