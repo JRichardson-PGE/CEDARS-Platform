@@ -16,7 +16,7 @@ from cedars.core import health, tables
 from cedars.services import audit
 from cedars.services.accounts import permissions as perms
 from cedars.services.accounts import service, tokens
-from cedars.services.accounts.middleware import ORG_SESSION_KEY
+from cedars.services.accounts.middleware import COMMUNITY, ORG_SESSION_KEY
 from cedars.services.accounts.models import (
     AccessPolicy,
     AccessRequest,
@@ -168,8 +168,11 @@ def token_revoke(request, pk):
 @require_POST
 def switch_organisation(request):
     code = request.POST.get("organisation", "")
-    org = next((o for o in request.user_organisations if o.code == code), None)
-    if org is None:
+    org = next((o for o in request.switch_organisations if o.code == code), None)
+    if code == COMMUNITY and request.view_switching:
+        request.session[ORG_SESSION_KEY] = COMMUNITY
+        messages.success(request, "You are now seeing CEDARS as a community account: a member of no organization.")
+    elif org is None:
         messages.error(request, "You are not a member of that organization.")
     else:
         request.session[ORG_SESSION_KEY] = org.pk

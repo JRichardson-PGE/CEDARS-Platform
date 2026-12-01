@@ -4,16 +4,21 @@ from django.conf import settings
 from django.shortcuts import redirect
 
 from .assurance import MFA, PASSWORD, session_assurance
-from .service import filing_organisation, organisations_of
+from .service import act_for, filing_organisation, organisations_of, stop_acting, view_switching
 
 ORG_SESSION_KEY = "cedars_organisation"
+COMMUNITY = "community"  # the session's choice of the community view (switching views only)
 
 
 class ActiveOrganisationMiddleware:
     """request.organisation: the organization the user is acting for, switched in the session, always one they are an active
     member of (None for a community account). request.filing_organisation: the same when it files (a PA), else None, for the pages
     that show "your" filings, budgets and reports (service.filing_organisation). request.assurance: how the session was established
-    (assurance.py)."""
+    (assurance.py). request.switch_organisations: the organizations the header's Acting for list offers.
+
+    Where views can be switched (service.view_switching: the sandbox, demo and developers' machines), the account holds only the
+    acting organization's permissions for the request, and a member of any organization may also choose the community view
+    (request.community_view): acting for none, holding nothing, seen as a person who belongs to no organization."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -23,15 +28,29 @@ class ActiveOrganisationMiddleware:
         request.filing_organisation = None
         request.assurance = ""
         request.user_organisations = []
+        request.switch_organisations = []
+        request.community_view = False
+        request.view_switching = False
         user = getattr(request, "user", None)
+        token = None
         if user is not None and user.is_authenticated:
             request.assurance = session_assurance(request)
             orgs = list(organisations_of(user))
             chosen = request.session.get(ORG_SESSION_KEY)
             request.organisation = next((o for o in orgs if o.pk == chosen), orgs[0] if orgs else None)
-            request.user_organisations = orgs
+            request.user_organisations = request.switch_organisations = orgs
+            if orgs and view_switching():
+                request.view_switching = True
+                if chosen == COMMUNITY:
+                    request.community_view = True
+                    request.organisation, request.user_organisations = None, []
+                token = act_for(user, request.organisation)
             request.filing_organisation = filing_organisation(request.organisation)
-        return self.get_response(request)
+        try:
+            return self.get_response(request)
+        finally:
+            if token is not None:
+                stop_acting(token)
 
 
 class SessionTimeoutMiddleware:
@@ -132,4 +151,12 @@ def _url(name):
     return reverse(name)
 
 
-__all__ = ["ActiveOrganisationMiddleware", "RequireMFAMiddleware", "SessionTimeoutMiddleware", "mfa_pending", "MFA", "ORG_SESSION_KEY"]
+__all__ = [
+    "ActiveOrganisationMiddleware",
+    "COMMUNITY",
+    "RequireMFAMiddleware",
+    "SessionTimeoutMiddleware",
+    "mfa_pending",
+    "MFA",
+    "ORG_SESSION_KEY",
+]

@@ -11,3 +11,4 @@ EMAIL_SUBJECT_PREFIX = "[SANDBOX] "
 DATABASES.pop("vault", None)  # the sandbox never holds PII
 ROBOTS_DISALLOW_ALL = env_bool("ROBOTS_DISALLOW_ALL", True)  # test data only: no crawler reads it
 CEDARS_TESTING = env_bool("CEDARS_TESTING", True)  # where acceptance testing is done
+CEDARS_VIEW_SWITCHING = env_bool("CEDARS_VIEW_SWITCHING", True)  # one test account steps through the site as each organization

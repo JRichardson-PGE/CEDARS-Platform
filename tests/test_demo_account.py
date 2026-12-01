@@ -74,8 +74,12 @@ def test_demo_account_cpuc_is_an_administrator_that_signs_in(client, settings):
     call_command("demo_account", "admin@cpuc.example.org", "--cpuc", "--password", "a second password 2")
     user.refresh_from_db()
     assert user.check_password("a second password 2") and user.memberships.count() == 1
-    with pytest.raises(CommandError, match="leave out --org"):
-        call_command("demo_account", "admin@cpuc.example.org", "--cpuc", "--org", "PGE", "--password", "p")
+    with pytest.raises(CommandError, match="--org-admin is for the PAs named"):
+        call_command("demo_account", "admin@cpuc.example.org", "--cpuc", "--org-admin", "--password", "p")
+    # With --org as well it is a CPUC administrator and that PA's filer.
+    call_command("demo_account", "admin@cpuc.example.org", "--cpuc", "--org", "PGE", "--password", "p")
+    assert sorted(user.memberships.values_list("organisation__code", flat=True)) == ["CPUC", "PGE"]
+    assert "claims.submit" in service.effective_permissions(user, Organisation.objects.get(code="PGE"))
 
 
 def test_demo_account_all_pas_admin_and_filer():
@@ -111,8 +115,22 @@ def test_demo_account_all_pas_admin_and_filer():
 
     with pytest.raises(CommandError, match="leave out --org and --pa-type"):
         call_command("demo_account", EMAIL, "--all-pas", "--org", "PGE", "--password", "p")
-    with pytest.raises(CommandError, match="leave out --org, --pa-type, --all-pas"):
-        call_command("demo_account", EMAIL, "--all-pas", "--cpuc", "--password", "p")
+
+
+def test_demo_account_super_is_the_cpuc_and_every_pa():
+    call_command("seed_sandbox", "--year", "2028")
+    call_command("demo_account", "super@testers.example.org", "--super", "--name", "Tess Ter", "--password", "a demo password 1")
+    user = User.objects.get(email="super@testers.example.org")
+    every = sorted(Organisation.objects.filter(kind="pa", active=True).exclude(code="SW").values_list("code", flat=True))
+    assert sorted(user.memberships.values_list("organisation__code", flat=True)) == sorted(["CPUC", *every])
+    assert service.is_system_admin(user) and service.is_steward(user)
+    for code in every:
+        organisation = Organisation.objects.get(code=code)
+        assert service.is_org_admin(user, organisation) and "claims.confirm" in service.effective_permissions(user, organisation)
+    call_command("demo_account", "super@testers.example.org", "--super", "--password", "a second password 2")
+    assert User.objects.get(email="super@testers.example.org").check_password("a second password 2")
+    with pytest.raises(CommandError, match="--super already takes every active program administrator"):
+        call_command("demo_account", EMAIL, "--super", "--org", "PGE", "--password", "p")
 
 
 def test_demo_account_all_pas_skips_the_statewide_pseudo_pa_and_leaves_it():

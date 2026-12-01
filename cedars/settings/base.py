@@ -397,6 +397,10 @@ CEDARS_COMMENT_MAX_CHARS = int(env("CEDARS_COMMENT_MAX_CHARS", "4000"))  # one c
 # Testing: testers step through the loaded test scripts on this site and record a result for each test (services/testing). On where
 # people test (the sandbox, staging and demo sites, and developers' machines); never in production, where its pages are not found.
 CEDARS_TESTING = env_bool("CEDARS_TESTING", False)
+# Switching views: an account holds only the permissions of the organization it is acting for, and a member of any organization may
+# also take the community view (a member of none) from the header's Acting for list, so one test account in the CPUC and every PA can
+# step through the site as each of them. On where people test (the sandbox and demo, developers' machines); never in production.
+CEDARS_VIEW_SWITCHING = env_bool("CEDARS_VIEW_SWITCHING", False)
 # Correcting a filing's records in place: the most records one partial correction may change (a larger one is a new upload),
 # and the most records a correction page lists at once (records found, a preview's changes; the rest are counted and downloadable).
 CEDARS_CORRECTION_MAX_ROWS = int(env("CEDARS_CORRECTION_MAX_ROWS", "5000"))
