@@ -30,11 +30,11 @@
   <button type="button" class="menu-btn" aria-expanded="false" aria-controls="main-nav header-person" data-tour="menu" hidden>Menu</button>
   {% include "core/_nav.html" %}
   <div class="who" id="header-person">
-    {% if request.user_organisations|length > 1 %}
+    {% if request.switch_organisations|length > 1 or request.view_switching %}
     <form method="post" action="{% url 'administration:switch_organisation' %}" class="org-switch" data-tour="acting-for">{% csrf_token %}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
       <label for="org-switch">Acting for</label>
-      <select id="org-switch" name="organisation">{% for o in request.user_organisations %}<option value="{{ o.code }}"{% if o == request.organisation %} selected{% endif %}>{{ o.code }}</option>{% endfor %}</select>
+      <select id="org-switch" name="organisation">{% for o in request.switch_organisations %}<option value="{{ o.code }}"{% if o == request.organisation %} selected{% endif %}>{{ o.code }}</option>{% endfor %}{% if request.view_switching %}<option value="community"{% if request.community_view %} selected{% endif %}>Community</option>{% endif %}</select>
       <button type="submit">Switch</button>
     </form>
     {% elif request.organisation %}<span class="org-badge" data-tour="acting-for"><span class="label">Acting for</span> <b>{{ request.organisation.code }}</b></span>{% endif %}

@@ -247,6 +247,7 @@ never from files: the database URLs, storage, the calculation backend, limits an
 | `CEDARS_ISSUE_APP_ID`, `CEDARS_ISSUE_APP_INSTALLATION_ID`, `CEDARS_ISSUE_APP_PRIVATE_KEY` | blank | A GitHub App installed on the issue repository with permission to write issues; with all three set a backlog manager can have the site post a work item's issue ([Work items](#143-work-items-and-the-backlog)) |
 | `CEDARS_ISSUE_REPOSITORY`, `CEDARS_ISSUE_WEBHOOK_SECRET` | blank | The developers' issue tracker (`owner/repository` on GitHub) that a ready work item's issue is started in, and the secret that tracker signs its events with; with both set the site takes signed events at `/hooks/issue-tracker/` ([Work items](#143-work-items-and-the-backlog)) |
 | `CEDARS_TESTING` | off (on in dev, test and the sandbox) | Testing on the site: testers step through the loaded test scripts and record results. Never on in production |
+| `CEDARS_VIEW_SWITCHING` | off (on in dev and the sandbox) | Switching views: an account holds only the acting organization's permissions, and may take the community view from the header ([5.3](#53-signing-in-and-acting-for-an-organization)). Never on in production |
 | `ETRM_DATABASE_URL`, `ETRM_SYNC_RETRY_MINUTES` | blank; 10, 30 | The eTRM source and the nightly sync's retries |
 | `IMPACT_PROFILE_TERRITORIES`, `LOAD_SHAPE_FIRST_START` | PGE, SCE, SCG, SDGE; 2027-01-01 | First-run defaults only: CPUC administrators change both on Impact profiles' Settings page (`impact_profiles/policy.py`, `LibrarySettings`, one row per change) |
 | `CEDARS_REQUIRE_MFA` | on (only dev may turn it off) | Every account needs a second factor |
@@ -1256,7 +1257,7 @@ How the usual roles map onto grants:
 ```mermaid
 flowchart TD
   req["Request"] --> sess["SessionMiddleware, AuthenticationMiddleware,<br/>allauth AccountMiddleware"]
-  sess --> act["ActiveOrganisationMiddleware:<br/>request.organisation = the chosen active membership<br/>request.filing_organisation = it, when it files<br/>request.assurance = password, mfa or federated"]
+  sess --> act["ActiveOrganisationMiddleware:<br/>request.organisation = the chosen active membership<br/>request.filing_organisation = it, when it files<br/>request.assurance = password, mfa or federated<br/>switching views: act_for(user, it), or none<br/>in the community view"]
   act --> mfa{"RequireMFAMiddleware:<br/>second factor set up?"}
   mfa -- "no" --> setup["Sent to the second-factor<br/>set-up page (Help aside),<br/>then recovery codes and Continue"]
   mfa -- "yes" --> auditctx["AuditContextMiddleware:<br/>who, organization, assurance<br/>for every audit event"]
@@ -1266,6 +1267,13 @@ flowchart TD
   perm -- "yes" --> svc["Service function<br/>(writes an audit event)"]
 ```
 
+- **Switching views** (`CEDARS_VIEW_SWITCHING`, on in the sandbox, the demo and developers' machines, never where `ENVIRONMENT` is
+  prod): the middleware calls `accounts.service.act_for` for the request, so `effective_permissions` and `organisations_of` count only
+  the acting organization (a context variable, reset when the response is done; background jobs and API tokens never act). The
+  header's Acting for list adds Community for any member of an organization: acting for none, holding nothing, the header and pages
+  of a member of no organization (`request.community_view`). One test account in the CPUC and every PA (`demo_account --super`) so
+  steps through the site as the CPUC, each PA and the public. Without the setting every grant counts, whichever organization the
+  account acts for.
 - Sign-in is django-allauth: email and password with a second factor (TOTP, WebAuthn security keys, recovery codes) for every account,
   or a federating organization's directory over OpenID Connect. Email verification is mandatory and failed sign-ins are rate limited,
   per caller address and per account. A sign-in ends after the session_hours limit and after the session_idle_minutes limit
@@ -1899,7 +1907,7 @@ One-off and administrative commands:
 | --- | --- |
 | `bootstrap_cpuc` | First run only: creates the CPUC organization and its first system administrator, organization administrator and data steward |
 | `load_test_scripts` | Loads the test scripts file as a new version for Testing (`--label`); the scripts are data on the site, never in the repository; a version is never replaced |
-| `demo_account`, `seed_sandbox` | Test filers, a test CPUC administrator (`--cpuc`) and demo organizations (sandbox and developer databases only) |
+| `demo_account`, `seed_sandbox` | Test filers, a test CPUC administrator (`--cpuc`), a tester's account in the CPUC and every PA (`--super`) and demo organizations (sandbox and developer databases only) |
 | `load_dictionary` | Publishes a field catalog version from the engine's export |
 | `import_rules`, `check_file` | Imports CEDARS' claims or budget-filing rules from the pinned engine as a draft rule set; checks a file as the pre-upload checker does |
 | `import_programs`, `import_allocation`, `import_statewide_leads`, `follow_statewide` | Loads programs from a CEDARS Programs export, allocation factors, and statewide lead PAs from CEDARS' statewide programs download; links statewide programs' IDs to them |
@@ -3820,7 +3828,7 @@ summarize. A pull request that builds part of a service or module updates its su
   `snapshot.hold_records_downloaded`.
 - The sandbox is the production stack with `cedars.settings.sandbox`: no PII vault, a banner on every page, [SANDBOX] in every email
   subject, test filings deleted after the sandbox_data period, `seed_sandbox` to fill it, `demo_account` for a test filer for one or more
-  program administrators (`--org`, `--pa-type`, or every active one with `--all-pas`, never the statewide pseudo-PA; `--org-admin` adds each one's organization administrator) (read, submit and confirm in every module) or, with `--cpuc`, a CPUC administrator (system administrator, data steward and every permission in the CPUC organization) (sandbox and developer databases only), and `refresh_sandbox` to add production's
+  program administrators (`--org`, `--pa-type`, or every active one with `--all-pas`, never the statewide pseudo-PA; `--org-admin` adds each one's organization administrator) (read, submit and confirm in every module) or, with `--cpuc`, a CPUC administrator (system administrator, data steward and every permission in the CPUC organization), a filer for the PAs named as well when `--org`, `--pa-type` or `--all-pas` is given; `--super` is a tester's account (`--cpuc --all-pas --org-admin`) that switches between the CPUC, each PA and the community view (sandbox and developer databases only), and `refresh_sandbox` to add production's
   published, non-PII data from the bundle `export_sandbox_bundle` writes (copied filings are kept past that period).
 - CI (`.github/workflows/ci.yml`) on every pull request, on main and weekly on Mondays: ruff, the tests on PostgreSQL, axe on every page,
   the Docker image (built with the pinned engine, then scanned by grype for High or Critical vulnerabilities that have a fix), pip-audit

@@ -19,3 +19,4 @@ CEDARS_REQUIRE_MFA = env_bool("CEDARS_REQUIRE_MFA", True)
 DATA_DOWNLOAD_INLINE_JOBS = env("DATA_DOWNLOAD_INLINE_JOBS", "1") == "1"  # background downloads made in the request on a laptop
 QUEUED_CHECKS_BACKEND = env("QUEUED_CHECKS_BACKEND", "inline")  # a large upload is checked once its request commits on a laptop
 CEDARS_TESTING = True  # testers step through the test scripts here (services/testing)
+CEDARS_VIEW_SWITCHING = env_bool("CEDARS_VIEW_SWITCHING", True)  # a test account sees the site as each of its organizations

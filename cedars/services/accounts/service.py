@@ -11,9 +11,11 @@ Who may grant what:
 """
 
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
@@ -580,9 +582,34 @@ def _effective(qs, now=None):
     return qs.filter(status=Grant.Status.ACTIVE, membership__ended_at__isnull=True).exclude(expires_at__lte=now)
 
 
+# Switching views (CEDARS_VIEW_SWITCHING; the sandbox, demo and developers' machines, never production): for the request in hand the
+# signed-in account holds only the permissions of the organization it is acting for, or none in the community view, so one test account
+# that belongs to the CPUC and every PA sees each of them, and the public site, as a person who belongs to that one alone would.
+# ActiveOrganisationMiddleware sets it for the request: (the user's pk, the acting organization's pk, or None for the community view).
+_acting_for: ContextVar[tuple[int, int | None] | None] = ContextVar("cedars_acting_for", default=None)
+
+
+def view_switching() -> bool:
+    """Whether accounts here hold only the acting organization's permissions and may take the community view (never in production)."""
+    return bool(getattr(settings, "CEDARS_VIEW_SWITCHING", False)) and settings.ENVIRONMENT != "prod"
+
+
+def act_for(user: User, organisation: Organisation | None):
+    """Limits the user's permissions to the organization for the rest of the request (None: the community view, no permissions).
+    Returns the token `stop_acting` takes."""
+    return _acting_for.set((user.pk, organisation.pk if organisation is not None else None))
+
+
+def stop_acting(token) -> None:
+    _acting_for.reset(token)
+
+
 def effective_permissions(user: User, organisation: Organisation) -> set[str]:
     if user is None or not user.is_active or organisation is None:
         return set()
+    acting = _acting_for.get()
+    if acting is not None and acting[0] == user.pk and acting[1] != organisation.pk:
+        return set()  # switching views: only the acting organization's permissions count
     qs = Grant.objects.filter(membership__user=user, membership__organisation=organisation)
     return set(_effective(qs).values_list("permission", flat=True))
 
@@ -630,8 +657,13 @@ def org_admins(organisation: Organisation):
 
 
 def organisations_of(user: User):
-    """The organizations the user is an active member of (the ones they can switch to)."""
-    return Organisation.objects.filter(memberships__user=user, memberships__ended_at__isnull=True, active=True).distinct()
+    """The organizations the user is an active member of (the ones they can switch to). Where views are switched, only the acting
+    organization for the rest of the request (none in the community view): the middleware reads the full list before it starts acting."""
+    qs = Organisation.objects.filter(memberships__user=user, memberships__ended_at__isnull=True, active=True).distinct()
+    acting = _acting_for.get()
+    if acting is not None and acting[0] == getattr(user, "pk", None):
+        return qs.filter(pk=acting[1]) if acting[1] is not None else qs.none()
+    return qs
 
 
 def active_stewards():

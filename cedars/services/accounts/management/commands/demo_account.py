@@ -22,8 +22,10 @@ class Command(BaseCommand):
         "Sandbox or developer database only: create (or refresh) a test account that signs in with a password, a member of one or more "
         "program administrators (--org, repeatable, every active PA of a --pa-type, or every active PA with --all-pas) "
         "with read, submit and confirm in every module. "
-        "With --cpuc it is instead a CPUC administrator (system administrator, data steward, the CPUC's organization administrator and "
-        "every module permission). Re-runnable: resets the password and adds missing grants. Audited as the system."
+        "With --cpuc it is a CPUC administrator (system administrator, data steward, the CPUC's organization administrator and "
+        "every module permission), and with --org, --pa-type or --all-pas as well, a filer for those PAs too. --super is a tester's "
+        "account: --cpuc --all-pas --org-admin, switched between the CPUC, each PA and the community view from the header where views "
+        "can be switched (CEDARS_VIEW_SWITCHING). Re-runnable: resets the password and adds missing grants. Audited as the system."
     )
 
     def add_arguments(self, parser):
@@ -41,22 +43,33 @@ class Command(BaseCommand):
         parser.add_argument(
             "--cpuc",
             action="store_true",
-            help="a CPUC administrator instead of a filer: system administrator, data steward, every CPUC permission",
+            help="a CPUC administrator: system administrator, data steward, every CPUC permission (with --org and the like, a filer too)",
+        )
+        parser.add_argument(
+            "--super",
+            dest="super_user",
+            action="store_true",
+            help="a tester's account: a CPUC administrator and every active PA's administrator and filer (--cpuc --all-pas --org-admin)",
         )
 
     @transaction.atomic
-    def handle(self, email, org, pa_type, all_pas, name, password, org_admin, cpuc, **opts):
+    def handle(self, email, org, pa_type, all_pas, name, password, org_admin, cpuc, super_user, **opts):
         if settings.ENVIRONMENT not in ("sandbox", "dev", "test"):
             raise CommandError(f"demo_account runs only in the sandbox or a developer database, not in {settings.ENVIRONMENT}.")
-        if cpuc and (org or pa_type or all_pas or org_admin):
-            raise CommandError("--cpuc makes a CPUC administrator; leave out --org, --pa-type, --all-pas and --org-admin.")
+        if super_user:
+            if org or pa_type:
+                raise CommandError("--super already takes every active program administrator; leave out --org and --pa-type.")
+            cpuc = all_pas = org_admin = True
+        if cpuc and org_admin and not (org or pa_type or all_pas):
+            raise CommandError("--cpuc already makes the CPUC's organization administrator; --org-admin is for the PAs named.")
         if all_pas and (org or pa_type):
             raise CommandError("--all-pas already takes every active program administrator; leave out --org and --pa-type.")
-        organisations = []
+        cpuc_org = None
         if cpuc:
-            organisations = [
-                service.cpuc() or service.create_organisation(None, code="CPUC", name="California Public Utilities Commission", kind="cpuc")
-            ]
+            cpuc_org = service.cpuc() or service.create_organisation(
+                None, code="CPUC", name="California Public Utilities Commission", kind="cpuc"
+            )
+        organisations = []
         for code in org or ([] if pa_type or all_pas or cpuc else ["PGE"]):
             organisation = service.by_code(code)
             if organisation is None:
@@ -97,16 +110,17 @@ class Command(BaseCommand):
             service.end_membership(None, membership, reason="demo account: the statewide pseudo-PA is not a program administrator")
             left.append(STATEWIDE_CODE)
 
-        wanted = CPUC_ADMIN if cpuc else SUBMITTER + ([perms.ORG_ADMIN] if org_admin else [])
+        wanted = SUBMITTER + ([perms.ORG_ADMIN] if org_admin else [])
+        plan = ([(cpuc_org, CPUC_ADMIN)] if cpuc_org else []) + [(o, wanted) for o in organisations]
         added = 0
-        for organisation in organisations:
+        for organisation, codes in plan:
             held = service.effective_permissions(user, organisation)
-            for code in wanted:
+            for code in codes:
                 if code not in held:
                     service.grant(None, user, organisation, code, reason="demo account")
                     added += 1
         left_note = f"; left {', '.join(left)}" if left else ""
         self.stdout.write(
-            f"{user.email}: {'created' if created else 'password reset'}, a member of {', '.join(o.code for o in organisations)} "
+            f"{user.email}: {'created' if created else 'password reset'}, a member of {', '.join(o.code for o, _ in plan)} "
             f"({added} permission{'s' if added != 1 else ''} added{left_note}). Sign in with the password given."
         )
