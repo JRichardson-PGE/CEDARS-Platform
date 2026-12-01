@@ -108,6 +108,7 @@ def test_a_cpuc_system_administrator(signed_in, cpuc_admin):
         "/publication/holds/",
         "/admin/goals/",
         "/admin/role-templates/",
+        "/admin/activity/",
     ):
         assert f'href="{url}"' in landing, url
     assert 'href="/calculations/engines/"' in menu(html, "calculations") and "/calculations/engines/" not in admin  # once (Jake)
@@ -291,7 +292,7 @@ TOP_PAGES = {
     "data/views", "dictionary/index", "feedback/form", "feedback/inbox", "monthly/index", "notifications/index", "programs/catalog",
     "refdata/index", "releases/index", "releases/limits", "releases/mandates", "retention/index", "rules/index", "snapshots/holds",
     "specifications/index", "feedback/mine", "testing/manage", "work/backlog", "work/known", "work/upcoming", "testing/mine",
-    "testing/not_yours",
+    "testing/not_yours", "administration/activity",
     "submissions/calendar", "submissions/reopen_requests", "core/about", "core/help/index", "core/queue", "core/search",
     # the error pages (core/errors.py): in no menu, with their own ways on
     "500", "core/error", "core/form_expired",

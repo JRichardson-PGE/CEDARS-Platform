@@ -49,6 +49,7 @@ urlpatterns = [
     path("admin/role-templates/", views.role_templates, name="role_templates"),
     path("admin/role-templates/<int:pk>/", views.role_template, name="role_template"),
     path("admin/audit/", views.audit_log, name="audit"),
+    path("admin/activity/", views.activity, name="activity"),
     path("admin/health/", views.health_page, name="health"),
     # everyone signed in reads the factors, and the funding PAs manage them (Jake, 2026-11-02), so they left /admin/
     path("allocations/", views.allocations, name="allocations"),

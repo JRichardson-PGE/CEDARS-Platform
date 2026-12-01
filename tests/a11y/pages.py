@@ -316,6 +316,7 @@ PAGES = [
     ("testing-test-failed", "/testing/runs/{testing_run}/PAF-002/", "analyst"),
     ("testing-test-closed", "/testing/runs/{testing_old_run}/PUB-001/", "analyst"),
     ("audit", "/admin/audit/", "cpuc_admin"),
+    ("activity", "/admin/activity/", "cpuc_admin"),
     ("health", "/admin/health/", "cpuc_admin"),
     ("allocations", "/allocations/", "cpuc_admin"),
     ("allocation", "/allocations/{allocation}/", "cpuc_admin"),

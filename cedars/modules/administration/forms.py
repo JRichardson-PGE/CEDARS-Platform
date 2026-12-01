@@ -310,6 +310,31 @@ class AuditFilterForm(forms.Form):
         return d
 
 
+class ActivityFilterForm(forms.Form):
+    """Sign-ins and page views: an account, the organization acted for (or the community view) and a date range."""
+
+    COMMUNITY = "community"
+
+    account = forms.CharField(label="Account email contains", required=False)
+    organisation = forms.ChoiceField(label="Acting for", required=False)
+    since = forms.DateField(label="From", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    until = forms.DateField(label="To", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def __init__(self, *args, organisations=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["organisation"].choices = [
+            ("", "Any organization"),
+            (self.COMMUNITY, "Community (no organization)"),
+            *[(o.code, f"{o.code}: {o.name}") for o in organisations],
+        ]
+
+    def clean(self):
+        d = super().clean()
+        if d.get("since") and d.get("until") and d["since"] > d["until"]:
+            self.add_error("until", "To is before From.")
+        return d
+
+
 class AllocationUploadForm(forms.Form):
     file = forms.FileField(
         label="Factor file (CSV, the template's layout)",

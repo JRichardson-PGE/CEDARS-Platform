@@ -102,6 +102,7 @@ HELP_KEYS = {
     "administration:settings": ("administration/settings", "access settings"),
     "limits:manage": ("releases/limits_manage", "change limits session timeout sign out queued runs checker file size"),
     "administration:audit": ("administration/audit", "log history"),
+    "administration:activity": ("administration/activity", "activity sign-ins logins page views usage testers super users"),
     "administration:goal_sets": ("administration/goal_sets", "goals savings targets decision tsb gwh template"),
     "snapshots:holds": ("snapshots/holds", "publication"),
     "accessibility:files": ("accessibility/files", ""),

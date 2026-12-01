@@ -397,6 +397,32 @@ administration/audit:
       text: Older events.
       optional: true
 
+administration/activity:
+  title: Sign-ins and page views
+  see: administering
+  guide:
+    - For CPUC system administrators. Which accounts use CEDARS, such as the test accounts each testing group shares. Every sign-in,
+      sign-out and failed sign-in is recorded on every site. Where page views are recorded (the sandbox and demo, never production), each
+      page a signed-in account opens is recorded too, with the organization it was acting for, and kept for the page view retention period.
+    - By account counts each account's sign-ins and pages and the organizations it acted for. By organization counts the pages opened
+      for each organization, and the accounts that opened them. Sign-ins name no organization, so choosing one shows the sign-ins of the
+      accounts that opened pages for it.
+  how:
+    - Type part of an account's email, choose an organization or Community, give a date range, then Apply.
+  tour:
+    - target: main form.filters
+      title: Filter
+      text: An account, the organization it acted for and a date range, then Apply.
+    - target: "#by-account"
+      title: By account
+      text: Each account's sign-ins, the pages it opened and the organizations it acted for, the most recently used first.
+    - target: "#by-organization"
+      title: By organization
+      text: The pages opened for each organization, and how many accounts opened them.
+    - target: "#page-views"
+      title: Pages opened
+      text: Each page opened, newest first, who opened it and for which organization.
+
 administration/health:
   title: Jobs and health
   see: administering

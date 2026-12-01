@@ -480,6 +480,13 @@ MENUS = (
                         ADMIN,
                         about="Every change made in CEDARS: who made it, for which organization, what changed and why.",
                     ),
+                    Item(
+                        "Sign-ins and page views",
+                        "administration:activity",
+                        SYSADMIN,
+                        about="Which accounts use CEDARS: their sign-ins, and the pages they open for each organization they act for.",
+                        in_menu=False,
+                    ),
                 ),
             ),
             Group(

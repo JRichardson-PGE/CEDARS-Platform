@@ -99,6 +99,7 @@ MIDDLEWARE = [
     "cedars.services.accounts.middleware.ActiveOrganisationMiddleware",
     "cedars.services.accounts.middleware.RequireMFAMiddleware",
     "cedars.services.audit.middleware.AuditContextMiddleware",
+    "cedars.services.audit.middleware.PageViewMiddleware",  # each page a signed-in account opens, where CEDARS_PAGE_VIEWS is on
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -401,6 +402,10 @@ CEDARS_TESTING = env_bool("CEDARS_TESTING", False)
 # also take the community view (a member of none) from the header's Acting for list, so one test account in the CPUC and every PA can
 # step through the site as each of them. On where people test (the sandbox and demo, developers' machines); never in production.
 CEDARS_VIEW_SWITCHING = env_bool("CEDARS_VIEW_SWITCHING", False)
+# Page views: each page a signed-in account opens is recorded with the organization it acted for, so a CPUC system administrator can see
+# which test accounts are used and where (Administration, Sign-ins and page views). Sign-ins are audited everywhere; page views only where
+# people test (the sandbox and demo). Kept for the page_view retention period.
+CEDARS_PAGE_VIEWS = env_bool("CEDARS_PAGE_VIEWS", False)
 # Correcting a filing's records in place: the most records one partial correction may change (a larger one is a new upload),
 # and the most records a correction page lists at once (records found, a preview's changes; the rest are counted and downloadable).
 CEDARS_CORRECTION_MAX_ROWS = int(env("CEDARS_CORRECTION_MAX_ROWS", "5000"))
