@@ -6,7 +6,16 @@
 <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'budgets:index' %}">Budgets</a></li><li><a href="{% url 'budgets:shifts' %}">Fund shifts</a></li><li><a href="{% url 'budgets:shift' s.pk %}">{{ s.title }}</a></li></ol></nav>
 <div class="page-title"><h1>{% if mine.statewide_lines %}Cover {{ pa }}'s portion{% else %}Amounts{% endif %}: {{ s.title }}</h1>{% page_help "budgets/shift_lines" %}</div>
 {% include "budgets/_shift_steps.html" %}
-{% if mine.statewide_lines %}
+{% if mine.statewide_lines and unsplit %}
+<div class="card outcome" id="to-cover">
+  <p><strong>{{ pa }}'s portion cannot be worked out yet.</strong> Each funding PA's portion of a statewide change follows its allocation
+  factor, and these changes have none:</p>
+  <ul>{% for why in unsplit %}<li>{{ why }}</li>{% endfor %}</ul>
+  <p>The shift cannot be submitted until a confirmed allocation version has factors for them. <a href="{% url 'budgets:shift_statewide' s.pk %}">Change the statewide program changes</a>, or ask the CPUC for the factors.</p>
+</div>
+<p>One line per program and year, in {{ pa }}'s own programs only: a negative amount moves money out, a positive one moves it in. No
+line may take a program's operating budget below zero.</p>
+{% elif mine.statewide_lines %}
 <div class="card outcome" id="to-cover">
   <p><strong>{{ mine.words }}.</strong>
   {% if mine.portion > 0 %}Its portion of the statewide changes goes up by {{ mine.portion|money:2 }}, so its lines below must take {{ mine.portion|money:2 }} out of its own programs (they add up to {{ owed|money:2 }}).
