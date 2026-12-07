@@ -101,3 +101,34 @@ def test_page_views_expire(settings, signed_in, tester):
     PageView.objects.update(at=timezone.now() - timedelta(days=200))
     run = retention.purge()
     assert not PageView.objects.exists() and run.counts["page_view"]["deleted"] == 1
+
+
+def test_the_logs_download_as_csv_with_the_filters(settings, client, signed_in, tester, cpuc_admin, pge):
+    settings.CEDARS_PAGE_VIEWS = True
+    settings.CEDARS_VIEW_SWITCHING = True
+    client.post("/accounts/login/", {"login": "=cmd@example.org", "password": "x"})  # a typed address a spreadsheet would run
+    c = signed_in(tester)
+    c.post("/account/organization", {"organisation": "PGE", "next": "/account/"})
+    c.get("/account/", **PAGE)
+    c = signed_in(cpuc_admin)
+    c.get("/admin/", **PAGE)
+    html = c.get("/admin/activity/", {"account": "super@"}).content.decode()
+    assert 'href="/admin/activity/pages.csv?account=super%40"' in html
+
+    r = c.get("/admin/activity/pages.csv", {"account": "super@"})
+    assert r["Content-Type"].startswith("text/csv") and "attachment" in r["Content-Disposition"]
+    lines = b"".join(r.streaming_content).decode().splitlines()
+    assert lines[0] == "at,account,acting_for,community,path,view_name,status"
+    assert len(lines) == 2 and f"{tester.email},PGE,,/account/," in lines[1]
+
+    signins = b"".join(c.get("/admin/activity/sign-ins.csv").streaming_content).decode()
+    assert f"Account signed in,{tester.email},yes" in signins
+    assert "'=cmd@example.org" in signins and ",=cmd" not in signins
+
+    accounts = b"".join(c.get("/admin/activity/accounts.csv", {"organisation": "PGE"}).streaming_content).decode().splitlines()
+    assert accounts[0].startswith("account,sign_ins,") and len(accounts) == 2 and accounts[1].startswith(tester.email)
+    assert c.get("/admin/activity/other.csv").status_code == 404
+
+
+def test_only_system_administrators_download(signed_in, pge_admin):
+    assert signed_in(pge_admin).get("/admin/activity/pages.csv").status_code == 404

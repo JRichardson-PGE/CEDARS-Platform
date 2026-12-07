@@ -9,6 +9,10 @@ are in the <a href="{% url 'administration:audit' %}?action=user.">audit log</a>
   {% for field in form %}{{ field.as_field_group }}{% endfor %}
   <button type="submit">Apply</button>
 </form>
+<p id="activity-downloads">Download with these filters (CSV):
+  <a href="{% url 'administration:activity_csv' 'pages' %}{% if query %}?{{ query }}{% endif %}">every page opened</a>,
+  <a href="{% url 'administration:activity_csv' 'sign-ins' %}{% if query %}?{{ query }}{% endif %}">every sign-in, sign-out and failed sign-in</a>,
+  <a href="{% url 'administration:activity_csv' 'accounts' %}{% if query %}?{{ query }}{% endif %}">the summary by account</a>.</p>
 
 <h2 id="accounts-h">By account</h2>
 <div class="hscroll" tabindex="0" role="region" aria-labelledby="accounts-h">

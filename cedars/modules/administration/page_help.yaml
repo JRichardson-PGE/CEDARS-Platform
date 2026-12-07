@@ -409,10 +409,14 @@ administration/activity:
       accounts that opened pages for it.
   how:
     - Type part of an account's email, choose an organization or Community, give a date range, then Apply.
+    - Download every page opened, every sign-in event or the summary by account as CSV; each download keeps the filters applied.
   tour:
     - target: main form.filters
       title: Filter
       text: An account, the organization it acted for and a date range, then Apply.
+    - target: "#activity-downloads"
+      title: Download
+      text: The pages opened, the sign-ins or the summary by account as CSV, with the filters applied.
     - target: "#by-account"
       title: By account
       text: Each account's sign-ins, the pages it opened and the organizations it acted for, the most recently used first.
