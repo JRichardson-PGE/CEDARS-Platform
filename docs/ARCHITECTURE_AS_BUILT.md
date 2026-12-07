@@ -1292,7 +1292,9 @@ flowchart TD
   each GET a browser asked for as a page (Accept: text/html, as `SessionTimeoutMiddleware` counts use) by a signed-in account, with the
   organization it acted for or the community view, the path without its query, the view name and the status. Page views are not audit
   events: they change nothing, live in their own table and are deleted after the `page_view` retention period (90 days by default).
-  The page sums both per account and per organization acted for, so the shared test accounts show which groups use them.
+  The page sums both per account and per organization acted for, so the shared test accounts show which groups use them, and
+  downloads the pages opened, the sign-in events or the summary by account as CSV with its filters (`/admin/activity/<what>.csv`,
+  streamed; a cell that starts like a spreadsheet formula gets a leading apostrophe).
 - Sign-in is django-allauth: email and password with a second factor (TOTP, WebAuthn security keys, recovery codes) for every account,
   or a federating organization's directory over OpenID Connect. Email verification is mandatory and failed sign-ins are rate limited,
   per caller address and per account. A sign-in ends after the session_hours limit and after the session_idle_minutes limit

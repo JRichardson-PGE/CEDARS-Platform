@@ -484,6 +484,7 @@ MENUS = (
                         "Sign-ins and page views",
                         "administration:activity",
                         SYSADMIN,
+                        pages=("administration:activity*",),
                         about="Which accounts use CEDARS: their sign-ins, and the pages they open for each organization they act for.",
                         in_menu=False,
                     ),

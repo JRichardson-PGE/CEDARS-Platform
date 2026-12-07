@@ -984,21 +984,17 @@ def _acted_for(code, community) -> str:
     return "Community" if community else (code or "No organization")
 
 
-@login_required
-def activity(request):
-    """Who uses the site: each account's sign-ins (audited everywhere) and the pages it opened with the organization it acted for (only
-    where page views are recorded), with a summary per account and per organization. CPUC system administrators only."""
-    _require_sysadmin(request)
-    from django.conf import settings
-    from django.db.models import Count, Max
-    from django.db.models.functions import TruncDate
+SIGN_IN_EVENTS = ("user.signed_in", "user.signed_out", "user.sign_in_failed")
 
+
+def _activity_filtered(request):
+    """The Sign-ins and page views page's filters, applied: (form, page views, sign-in events of SIGN_IN_EVENTS). Sign-ins name no
+    organization, so choosing one keeps the sign-ins of the accounts that opened pages for it."""
     from cedars.services.audit.models import PageView
 
     views_qs = PageView.objects.all()
-    signins = AuditEvent.objects.filter(action__in=SIGN_IN_ACTIONS, actor__isnull=False)
-    orgs = list(Organisation.objects.order_by("code"))
-    form = forms.ActivityFilterForm(request.GET or None, organisations=orgs)
+    signins = AuditEvent.objects.filter(action__in=SIGN_IN_EVENTS)
+    form = forms.ActivityFilterForm(request.GET or None, organisations=list(Organisation.objects.order_by("code")))
     if form.is_valid():
         d = form.cleaned_data
         if d["account"]:
@@ -1012,8 +1008,15 @@ def activity(request):
             views_qs, signins = views_qs.filter(at__date__gte=d["since"]), signins.filter(at__date__gte=d["since"])
         if d["until"]:
             views_qs, signins = views_qs.filter(at__date__lte=d["until"]), signins.filter(at__date__lte=d["until"])
-        if d["organisation"]:  # sign-ins name no organization: only the accounts that opened pages for it
+        if d["organisation"]:
             signins = signins.filter(actor__in=views_qs.values("user"))
+    return form, views_qs, signins
+
+
+def _activity_by_account(views_qs, signins) -> list[dict]:
+    """One summary per account, the most recently used first."""
+    from django.db.models import Count, Max
+    from django.db.models.functions import TruncDate
 
     accounts: dict[int, dict] = {}
 
@@ -1021,7 +1024,8 @@ def activity(request):
         blank = {"email": email, "signins": 0, "failed": 0, "last_signin": None, "views": 0, "days": 0, "last_seen": None, "acted": []}
         return accounts.setdefault(pk, blank)
 
-    for r in signins.values("actor", "actor__email", "action").annotate(n=Count("id"), last=Max("at")):
+    counted = signins.filter(action__in=SIGN_IN_ACTIONS, actor__isnull=False)
+    for r in counted.values("actor", "actor__email", "action").annotate(n=Count("id"), last=Max("at")):
         a = row(r["actor"], r["actor__email"])
         if r["action"] == "user.signed_in":
             a["signins"], a["last_signin"] = r["n"], r["last"]
@@ -1036,9 +1040,20 @@ def activity(request):
     people = User.objects.in_bulk(accounts)
     for pk, a in accounts.items():
         a["user"] = people.get(pk)
-    by_account = sorted(  # the most recently used first
+    return sorted(
         accounts.values(), key=lambda a: max((t.timestamp() for t in (a["last_seen"], a["last_signin"]) if t), default=0), reverse=True
     )
+
+
+@login_required
+def activity(request):
+    """Who uses the site: each account's sign-ins (audited everywhere) and the pages it opened with the organization it acted for (only
+    where page views are recorded), with a summary per account and per organization. CPUC system administrators only."""
+    _require_sysadmin(request)
+    from django.conf import settings
+    from django.db.models import Count, Max
+
+    form, views_qs, signins = _activity_filtered(request)
     by_org = [
         {"name": _acted_for(r["organisation__code"], r["community"]), "title": r["organisation__name"] or "", **r}
         for r in views_qs.values("organisation__code", "organisation__name", "community")
@@ -1053,13 +1068,73 @@ def activity(request):
         "administration/activity.html",
         {
             "form": form,
-            "by_account": by_account,
+            "by_account": _activity_by_account(views_qs, signins),
             "by_org": by_org,
             "page": page,
             "query": query.urlencode(),
             "recording": bool(getattr(settings, "CEDARS_PAGE_VIEWS", False)),
         },
     )
+
+
+class _Echo:
+    def write(self, value):
+        return value
+
+
+def _cell(value) -> str:
+    """A CSV cell a spreadsheet will not run: text that starts like a formula (a typed sign-in address can) gets a leading apostrophe."""
+    if value is None:
+        return ""
+    if hasattr(value, "isoformat"):
+        return timezone.localtime(value).isoformat(timespec="seconds")
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+ACTIVITY_DOWNLOADS = {"pages": "page_views", "sign-ins": "sign_ins", "accounts": "accounts"}
+
+
+@login_required
+def activity_csv(request, what):
+    """Sign-ins and page views as CSV, with the page's filters: every page opened, every sign-in event, or the summary by account."""
+    import csv
+
+    from django.http import StreamingHttpResponse
+
+    _require_sysadmin(request)
+    if what not in ACTIVITY_DOWNLOADS:
+        raise Http404
+    _form, views_qs, signins = _activity_filtered(request)
+    if what == "pages":
+        header = ["at", "account", "acting_for", "community", "path", "view_name", "status"]
+        rows = (
+            [v.at, v.user.email, v.organisation.code if v.organisation else "", "yes" if v.community else "", v.path, v.view_name, v.status]
+            for v in views_qs.select_related("user", "organisation").order_by("-at", "-id").iterator(chunk_size=2000)
+        )
+    elif what == "sign-ins":
+        header = ["at", "event", "account", "account_exists", "browser"]
+        rows = (
+            [e.at, audit.words(e.action), e.actor_label, "yes" if e.actor_id else "no", (e.after or {}).get("browser", "")]
+            for e in signins.order_by("-at", "-id").iterator(chunk_size=2000)
+        )
+    else:
+        header = ["account", "sign_ins", "failed_sign_ins", "last_signed_in", "pages_opened", "days_active", "last_page", "acted_for"]
+        rows = (
+            [a["email"], a["signins"], a["failed"], a["last_signin"], a["views"], a["days"], a["last_seen"],
+             "; ".join(f"{name} {n}" for name, n in a["acted"])]
+            for a in _activity_by_account(views_qs, signins)
+        )  # fmt: skip
+    writer = csv.writer(_Echo(), lineterminator="\n")
+
+    def lines():
+        yield writer.writerow(header)
+        for r in rows:
+            yield writer.writerow([_cell(c) for c in r])
+
+    response = StreamingHttpResponse(lines(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="cedars_{ACTIVITY_DOWNLOADS[what]}_{timezone.localdate():%Y-%m-%d}.csv"'
+    return response
 
 
 # --- role templates
