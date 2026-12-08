@@ -696,7 +696,8 @@ def roles_of(user, orgs=None) -> set[str]:
         out.add("org_admin")
     if cpuc is not None and is_approver(user, cpuc, mine):
         out.add("approver")
-    if cpuc is not None and access.is_cpuc_staff(user):
+    # a member of the CPUC: any grant there (already read), or a membership, unless acting for another organization; no more queries
+    if cpuc is not None and (mine or (any(o.pk == cpuc.pk for o in orgs) and not access.acting_elsewhere(user, cpuc))):
         out.add("cpuc")
     if any(p.endswith(".approve") and p.split(".")[0] in DELEGATING_MODULES for p in mine):
         out.add("delegator")

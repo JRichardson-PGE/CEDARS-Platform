@@ -604,6 +604,12 @@ def stop_acting(token) -> None:
     _acting_for.reset(token)
 
 
+def acting_elsewhere(user: User, organisation: Organisation) -> bool:
+    """Whether, where views are switched, the user is acting for another organization (or the community view) in this request."""
+    acting = _acting_for.get()
+    return acting is not None and acting[0] == getattr(user, "pk", None) and acting[1] != organisation.pk
+
+
 def effective_permissions(user: User, organisation: Organisation) -> set[str]:
     if user is None or not user.is_active or organisation is None:
         return set()
