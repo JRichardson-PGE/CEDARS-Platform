@@ -1,0 +1,14 @@
+{% comment %}A request's screenshot on its pages: the picture (its text alternative the sender's words, or what it is), full size on its own, and the marks drawn on it in words.{% endcomment %}
+{% if shot %}
+<section aria-labelledby="shot-h" id="request-screenshot">
+  <h2 id="shot-h">Screenshot</h2>
+  <figure class="feedback-shot">
+    <a href="{% url 'feedback:screenshot' fb.pk %}"><img src="{% url 'feedback:screenshot' fb.pk %}" alt="{{ shot.alt }}" width="{{ shot.width }}" height="{{ shot.height }}"></a>
+    <figcaption class="small">{{ shot.get_kind_display }}, {{ shot.width }} by {{ shot.height }} pixels. <a href="{% url 'feedback:screenshot' fb.pk %}">Open it full size</a>.{% if shot.description %} The sender says it shows: {{ shot.description }}{% endif %}</figcaption>
+  </figure>
+  {% if shot.mark_words %}
+  <h3 id="shot-marks-h">Marked on it</h3>
+  <ol aria-labelledby="shot-marks-h">{% for words in shot.mark_words %}<li>{{ words }}</li>{% endfor %}</ol>
+  {% endif %}
+</section>
+{% endif %}

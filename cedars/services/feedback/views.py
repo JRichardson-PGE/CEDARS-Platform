@@ -1,16 +1,18 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 from rest_framework.throttling import BaseThrottle
 
+from cedars.core.storage import StorageError
 from cedars.services.accounts import service as access
 from cedars.services.accounts.service import AccessDenied
 
-from . import forms, service, suggestions
+from . import forms, screenshots, service, suggestions
 from .models import Feedback
 
 
@@ -24,15 +26,17 @@ def form(request):
     organisation = getattr(request, "organisation", None) if request.user.is_authenticated else None
     if not service.shared_with(organisation):  # nobody to keep it from
         organisation = None
-    f = forms.FeedbackForm(request.POST or None, initial={"page": page}, organisation=organisation)
+    f = forms.FeedbackForm(request.POST or None, request.FILES or None, initial={"page": page}, organisation=organisation)
     matches, checked = [], False
     if posted and f.is_valid():
         kind = f.cleaned_data["kind"] or "comment"
         own_help = reverse("core:help_page", args=[entry.key]) if entry else ""
         matches = suggestions.matching(f.cleaned_data["message"], skip_url=own_help)
         checked = True
-        # a question is held once when something may answer it; "Check for answers" shows the same for any kind
-        hold = "check" in request.POST or (kind == "help" and matches and "checked" not in request.POST)
+        shot = f.cleaned_data.get("screenshot")
+        # a question is held once when something may answer it; "Check for answers" shows the same for any kind. A message with a
+        # screenshot is not held: the file would have to be chosen again.
+        hold = "check" in request.POST or (kind == "help" and matches and "checked" not in request.POST and not shot)
         if not hold:
             try:
                 service.submit(
@@ -43,6 +47,10 @@ def form(request):
                     user=request.user,
                     organisation=getattr(request, "organisation", None),
                     address=BaseThrottle().get_ident(request),
+                    screenshot=shot,
+                    screenshot_description=f.cleaned_data.get("screenshot_description", ""),
+                    marks=f.cleaned_data.get("marks") or "[]",
+                    captured=f.cleaned_data.get("captured") == "1",
                 )
             except service.FeedbackRefused as e:
                 f.add_error("message", str(e))
@@ -65,6 +73,8 @@ def form(request):
             "guide": guide,
             "matches": matches,
             "checked": checked and not f.errors,
+            "posted": posted,
+            "screenshot_mb": settings.CEDARS_FEEDBACK_SCREENSHOT_MB,
         },
     )
 
@@ -72,6 +82,12 @@ def form(request):
 def _require_staff(request):
     """The CPUC's system administrators and its support desk; anyone else is told nothing is here."""
     if not service.can_answer(request.user):
+        raise Http404
+
+
+def _require_reader(request):
+    """Who reads the log of requests: the staff, and every member of the CPUC's organization (service.reads_log)."""
+    if not service.reads_log(request.user):
         raise Http404
 
 
@@ -83,11 +99,12 @@ def _for_staff(request, pk, *related) -> Feedback:
 
 @login_required
 def inbox(request):
-    _require_staff(request)
+    """The log of requests: the staff work through it, and every member of the CPUC reads it."""
+    _require_reader(request)
     status = request.GET.get("status", "todo")
     kind = request.GET.get("kind", "")
-    mine = service.for_staff(request.user)
-    qs = mine.select_related("user", "organisation")
+    mine = service.for_log(request.user)
+    qs = mine.select_related("user", "organisation", "screenshot")
     if status == "todo":  # waiting on the CPUC: the urgent ones, then the longest-waiting first
         qs = qs.filter(status__in=Feedback.TO_ANSWER).order_by(*service.URGENT_FIRST)
     elif status in Feedback.Status.values:
@@ -115,13 +132,36 @@ def inbox(request):
             "statuses": statuses,
             "kinds": [(k, w) for k, w in Feedback.Kind.choices if k != Feedback.Kind.SECURITY or access.is_system_admin(request.user)],
             "feedback_query": f"status={status}" + (f"&kind={kind}" if kind else ""),
+            "can_answer": service.can_answer(request.user),
         },
     )
 
 
 @login_required
 def detail(request, pk):
-    return _detail_page(request, _for_staff(request, pk, "user", "organisation", "closed_by"))
+    """A request in the log: the staff answer it here; any other member of the CPUC reads it."""
+    _require_reader(request)
+    fb = get_object_or_404(service.for_log(request.user).select_related("user", "organisation", "closed_by"), pk=pk)
+    return _detail_page(request, fb)
+
+
+@login_required
+def screenshot(request, pk):
+    """A request's screenshot, for whoever may read the request (service.can_read); served from this site, as the page's images
+    must be (the CSP allows same-origin images)."""
+    fb = get_object_or_404(Feedback.objects.select_related("screenshot"), pk=pk)
+    shot = service.screenshot_of(fb)
+    if shot is None or not service.can_read(request.user, fb):
+        raise Http404
+    try:
+        data = screenshots.load(shot.key)
+    except StorageError as e:
+        raise Http404("The screenshot's file is missing.") from e
+    response = HttpResponse(data, content_type=shot.content_type)
+    extension = ".png" if shot.content_type == "image/png" else ".jpg"
+    response["Content-Disposition"] = f'inline; filename="feedback-{fb.pk}-screenshot{extension}"'
+    response["Cache-Control"] = "private, max-age=3600"
+    return response
 
 
 # A tester's own run pages: only the tester may open them, so the staff's view of feedback sent from one names the page without a link.
@@ -159,6 +199,8 @@ def _detail_page(request, fb, **filled):
         "feedback/detail.html",
         {
             "fb": fb,
+            "can_answer": service.can_answer(request.user, fb),
+            "shot": _shot(fb),
             "page_opens": _page_opens(fb.page),
             "reads": service.readers(fb),
             "status_words": service.status_words(fb, staff=True),
@@ -166,6 +208,14 @@ def _detail_page(request, fb, **filled):
             **forms_,
         },
     )
+
+
+def _shot(fb):
+    """The request's screenshot with its marks in words, for its pages."""
+    shot = service.screenshot_of(fb)
+    if shot is not None:
+        shot.mark_words = [screenshots.describe(m, shot.width, shot.height) for m in shot.marks]
+    return shot
 
 
 def _staff_reply(request, pk, action, name, label, done):
@@ -239,7 +289,7 @@ def request_page(request, pk):
     acted for reads it (a question, a problem or an accessibility barrier not kept private) without the reply forms."""
     fb = Feedback.objects.select_related("closed_by", "user", "organisation").filter(pk=pk).first()
     if fb is not None and fb.user_id != request.user.pk:
-        if service.can_answer(request.user, fb):
+        if service.reads_log(request.user, fb):
             return redirect("feedback:detail", pk)
         if service.organisation_reads(request.user, fb):
             return _request_page(request, fb, own=False)
@@ -264,6 +314,7 @@ def _request_page(request, fb, reply_form=None, own=True):
         "feedback/request.html",
         {
             "fb": fb,
+            "shot": _shot(fb),
             "own": own,
             "reads": service.readers(fb),
             "conversation": service.conversation(fb, staff=False),

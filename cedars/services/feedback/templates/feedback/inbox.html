@@ -3,7 +3,7 @@
 {% block title %}Feedback{% endblock %}
 {% block content %}
 <div class="page-title"><h1>Feedback</h1>{% page_help "feedback/inbox" %}</div>
-<p>Questions, problems, accessibility barriers, ideas and comments sent from the Feedback link on every page. The CPUC's system administrators and support desk are told of each one; a security concern goes to the system administrators alone. Answer it, ask the sender a question, or close it with a note; closed ones are deleted when the feedback retention period ends.</p>
+<p>Questions, problems, accessibility barriers, ideas and comments sent from the Feedback link on every page. The CPUC's system administrators and support desk are told of each one; a security concern goes to the system administrators alone. {% if can_answer %}Answer it, ask the sender a question, or close it with a note; closed{% else %}Every member of the CPUC can read them and their screenshots here; the system administrators and the support desk answer them. Closed{% endif %} ones are deleted when the feedback retention period ends.</p>
 <form method="get" class="filters" aria-label="Filter the feedback">
   <div><label for="status">Show</label>
   <select id="status" name="status">
@@ -28,7 +28,7 @@
     <td>{{ fb.get_kind_display }}{% if fb.is_urgent %} <strong class="status warn">Urgent</strong>{% endif %}</td>
     <td>{% if fb.user %}{{ fb.user|person }}{% if fb.organisation %} <span class="small muted">for {{ fb.organisation.code }}</span>{% endif %}{% else %}<span class="muted">Signed out</span>{% endif %}</td>
     <td class="small"><code>{{ fb.page }}</code></td>
-    <td>{{ fb.message|truncatechars:160 }}</td>
+    <td>{{ fb.message|truncatechars:160 }}{% if fb.screenshot %} <span class="status info">With a screenshot</span>{% endif %}</td>
     <td><span class="status {{ fb.status|request_class }}">{{ fb.status_words }}</span></td>
   </tr>
   {% empty %}<tr><td colspan="6">{% if status == "todo" %}Nothing is waiting on the CPUC.{% else %}Nothing here.{% endif %}</td></tr>

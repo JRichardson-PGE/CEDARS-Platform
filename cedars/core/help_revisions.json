@@ -65,7 +65,7 @@
   },
   "guide:requests": {
     "release": "0.2.0",
-    "sha256": "15fcda650e49fd605c3f0fdb90371a882b7f6228615b4897f6341ef5d1132c6d"
+    "sha256": "a787130ffb284af1a730b65945000b7975a661a104493f9c746df3e021852502"
   },
   "guide:reviewing": {
     "release": "0.2.0",

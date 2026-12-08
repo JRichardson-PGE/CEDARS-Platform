@@ -16,6 +16,7 @@
   <h2 id="conv-h">Messages</h2>
   {% include "feedback/_conversation.html" with staff=False %}
 </section>
+{% include "feedback/_screenshot.html" %}
 {% if not own %}
 <p id="read-only">You are reading this as an administrator of {{ fb.organisation.code }}. Only its sender and the CPUC add to it.</p>
 {% elif fb.is_open %}

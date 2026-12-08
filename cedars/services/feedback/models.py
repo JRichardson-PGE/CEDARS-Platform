@@ -97,3 +97,36 @@ class Reply(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} on feedback {self.feedback_id}"
+
+
+class Screenshot(models.Model):
+    """A picture sent with a request: the page as the sender saw it, taken in their browser from the page itself, or an image file
+    they chose, with the marks they drew on it (boxes, arrows, highlights, hidden areas, freehand lines and text). The image is
+    kept in the uploads storage area (cedars.core.storage) at `key`, with what the sender said it shows (its text alternative) and
+    a list of the marks, so the text on it can be read without seeing it. Never edited; it goes with its request."""
+
+    class Kind(models.TextChoices):
+        CAPTURED = "captured", "Taken from the page"
+        FILE = "file", "An image file the sender chose"
+
+    feedback = models.OneToOneField(Feedback, on_delete=models.CASCADE, related_name="screenshot")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.FILE)
+    key = models.CharField(max_length=500, help_text="Where the image is in the uploads storage area")
+    content_type = models.CharField(max_length=20, help_text="image/png or image/jpeg")
+    size = models.PositiveIntegerField(help_text="Bytes, as kept (any text the file carried, such as a camera's details, removed)")
+    sha256 = models.CharField(max_length=64)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    description = models.TextField(blank=True, help_text="What the sender said it shows: read out in place of the image")
+    marks = models.JSONField(
+        default=list, blank=True, help_text="The marks drawn on it, in order: [{kind, color, x, y, x2, y2, text}] in the image's pixels"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Screenshot with feedback {self.feedback_id}"
+
+    @property
+    def alt(self) -> str:
+        """The image's text alternative: the sender's words, or what it is."""
+        return self.description or f"Screenshot of {self.feedback.page} sent with the request"

@@ -15,9 +15,15 @@ feedback/form:
       can help. Tick the box to keep one from them. They never read ideas, comments or security concerns.
     - Signed in, you follow what you sent on My requests, and you are told when the team answers or asks you something. Signed out,
       the message is sent without your name and cannot be answered.
+    - A screenshot shows the team what you mean. Screenshot feedback, at the bottom right of every page, takes a picture of what
+      the window shows and opens this form with it. Mark it up with a box, an arrow, a highlight, a line or text, and cover anything
+      personal with Hide; each mark is listed under the picture with a button to remove it. Without scripts, or for a picture you
+      already have, choose a PNG or JPEG file instead. Say what it shows in a few words for people who cannot see it.
     - Leave out personal information such as customers' names, addresses or account numbers.
   how:
     - Choose what it is, write your message and Send; you go back to the page you came from.
+    - To mark up the screenshot, choose a tool, then drag on the picture, or click one point and then another. With a keyboard,
+      move the marker with the arrow keys and press Enter to start a mark and again to finish it.
     - Check for answers first lists what in Help matches your message without sending it.
   see: requests
   tour:
@@ -32,6 +38,9 @@ feedback/form:
     - target: "#request-form"
       title: Your message
       text: Say what it is and write it. The page you came from goes with it.
+    - target: "#screenshot"
+      title: Screenshot
+      text: The picture Screenshot feedback took, to mark up, or an image file you choose.
     - target: "#matches"
       title: These may answer it
       text: Parts of Help that share words with your message. It is sent only when you choose Send.
@@ -100,6 +109,10 @@ feedback/request:
     - target: "#conversation"
       title: Messages
       text: What you wrote, and each answer, question and reply since.
+    - target: "#request-screenshot"
+      title: Screenshot
+      text: The picture sent with the request, and what was marked on it.
+      optional: true
     - target: "#read-only"
       title: Reading only
       text: An organization's administrator reads a member's request. Only its sender and the CPUC add to it.
@@ -120,10 +133,10 @@ feedback/request:
 feedback/inbox:
   title: Feedback
   guide:
-    - For the CPUC's system administrators and support desk. Every question, problem, accessibility barrier, idea and comment sent
-      from a page's Feedback link, and for system administrators every security concern, with who sent it
-      (or that they were signed out) and the page. Each one is also on your Notifications page when it arrives, and those waiting on
-      the CPUC are in your My queue.
+    - The log of requests. Every question, problem, accessibility barrier, idea and comment sent from a page's Feedback link,
+      and for system administrators every security concern, with who sent it (or that they were signed out), the page and any
+      screenshot. The system administrators and the support desk answer them; each one is on their Notifications page when it
+      arrives, and those waiting on the CPUC are in their My queue. Every other member of the CPUC reads them here.
     - A test finding is a failed or blocked result from a round of testing, sent from the tester. It says the test, what
       happened and what was expected, and is answered like any other request.
     - To answer lists the requests waiting on the CPUC (Received and Being looked at). The urgent ones (accessibility barriers
@@ -131,7 +144,8 @@ feedback/inbox:
       sender means the CPUC asked a question; Answered means the CPUC replied and the sender has not said it is settled.
   how:
     - Choose a status and a kind, then Apply.
-    - Open a request to read it whole, answer it, ask its sender a question, keep a note or close it.
+    - Open a request to read it whole and see its screenshot; the staff answer it, ask its sender a question, keep a note or
+      close it there.
   see: requests
   tour:
     - target: main form.filters
@@ -152,6 +166,8 @@ feedback/detail:
     - An answer leaves the request Answered until the sender replies or says it is settled. A question makes it wait for the
       sender, in their My queue. A note is for the CPUC's staff only. Every step is in the audit log.
   how:
+    - A screenshot is shown under the messages with the marks drawn on it listed in words. Open it full size to look closely.
+      Members of the CPUC who do not answer requests read the page without its forms.
     - Mark as being looked at shows the sender and the other staff that someone has it.
     - Answer, or ask the sender a question. A request sent signed out cannot be replied to.
     - Make or join a work item when answering it takes a fix or an improvement.
@@ -164,6 +180,14 @@ feedback/detail:
     - target: "#conversation"
       title: Messages
       text: What they wrote, and each answer, question, reply and staff note since.
+    - target: "#request-screenshot"
+      title: Screenshot
+      text: The picture sent with the request, and what was marked on it.
+      optional: true
+    - target: "#read-only"
+      title: Reading only
+      text: The system administrators and the support desk answer requests.
+      optional: true
     - target: "#request-work"
       title: Work item
       text: The work item this request is joined to, or the way to join it to one.

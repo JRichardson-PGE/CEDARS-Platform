@@ -306,7 +306,7 @@ The apps, in `INSTALLED_APPS` order:
 | Service | `cedars.services.legacy` | Staged legacy CEDARS downloads and imported years |
 | Service | `cedars.services.snapshots` | Publication snapshots and releases, the personal-information scan |
 | Service | `cedars.services.releases` | Release notes, the Limits page, the register of CPUC-mandated changes |
-| Service | `cedars.services.feedback` | Requests from any page (a question, a problem, an idea, a comment), the conversation that answers each, and My requests |
+| Service | `cedars.services.feedback` | Requests from any page (a question, a problem, an idea, a comment), with a screenshot taken and marked up in the browser (`screenshots.py`, `capture.js`, `annotate.js`, the vendored html-to-image), the conversation that answers each, and My requests |
 | Service | `cedars.services.testing` | Acceptance testing on the site: the loaded test scripts, rounds of testing, assignments and results |
 | Service | `cedars.services.work` | Work items (a problem to fix or an improvement to make), the requests joined to each, and the one ordered backlog |
 | Service | `cedars.services.sandbox` | The production bundle and the sandbox refresh |
@@ -1166,7 +1166,7 @@ erDiagram
 | legacy | `LegacySource`, `LegacyImport` |
 | snapshots | `Snapshot`, `Release`, `ScanSettings`, `PIIScan` |
 | releases | `ReleaseNote`, `Change`, `Mandate`, `MandateLink`, `LimitChange`, `SiteNotice` |
-| feedback | `Feedback`, `Reply` |
+| feedback | `Feedback`, `Reply`, `Screenshot` |
 | work | `WorkItem`, `RequestLink`, `AcceptanceTest`, `ReleasePlan`, `Follow`, `TrackerPull` |
 | testing | `ScriptVersion`, `Script`, `TestCase`, `Campaign`, `Assignment`, `Result`, `Draft`, `Finding` |
 | sandbox | `Refresh`, `CopiedRecord` |
@@ -1312,7 +1312,8 @@ flowchart TD
 - A user acts for one organization at a time, switched in the session; runs and uploads made under a membership belong to the
   organization and stay with it when the person leaves.
 - The **header** is data (`cedars/core/nav.py`): every item names who sees it (`anon`, `user`, `member`, `guest`, `public`,
-  `sysadmin`, `org_admin`, `steward`, `approver`, `delegator`: a CPUC approver of a module that can be delegated); a page's view name
+  `sysadmin`, `org_admin`, `steward`, `approver`, `delegator`: a CPUC approver of a module that can be delegated, `cpuc`: any member of
+  the CPUC's organization); a page's view name
   picks the highlighted menu.
 - **API tokens** (`ApiToken`, `Authorization: Bearer cedars_...`, only the SHA-256 stored) act for one organization, reach only their
   scopes and never more than the user's grants there, and never PII or administration.
@@ -2187,6 +2188,7 @@ flowchart LR
   request -->|every kind but a security concern| desk["CPUC support desk<br/>support.answer"]
   admins -->|answer, ask, note, close| request
   desk -->|answer, ask, note, close| request
+  request -.->|read only: every kind but a security concern,<br/>with its screenshot| cpucreaders["Every other member<br/>of the CPUC"]
   request -.->|read only: question, problem or barrier,<br/>not kept private| orgadmins["Sender's organization's<br/>administrators"]
 ```
 
@@ -2235,6 +2237,55 @@ answer and question, and the staff who work on it of each reply (direct notifica
 waiting on the CPUC). Every step is an audit event: `feedback.received`, `started`, `answered`, `question_asked`,
 `reply_received`, `note_added`, `settled`, `closed`, `reopened`. Replies share the request's length limit and go with it when its
 retention period ends.
+
+Every member of the CPUC's organization reads the log of requests (`service.reads_log`, `for_log`): `/admin/feedback/` and each
+request's page, which those who neither administer the system nor hold `support.answer` see without the forms to answer, with a line
+saying so. Security concerns stay with the system administrators. The header's Feedback item names the `cpuc` role (`nav.roles_of`:
+a member of the CPUC's organization, which where views are switched holds only while acting for the CPUC). A CPUC reader who opens a
+sender's page (`/feedback/<id>/`) is sent to the log's page for it.
+
+**Screenshots.** A request may carry one picture (`Screenshot`): the page as the sender saw it, or an image file they chose.
+
+```mermaid
+sequenceDiagram
+  actor Sender
+  participant Page as Any page
+  participant Lib as html-to-image (vendored)
+  participant Form as Feedback form (annotate.js)
+  participant Site as Feedback service
+  participant Store as Uploads area
+  Sender->>Page: Screenshot feedback (bottom right)
+  Page->>Lib: loaded on demand from this site (capture.js)
+  Lib-->>Page: the window's part of the page drawn into a canvas
+  Page->>Form: PNG kept in the tab's session storage, form opened with ?shot=1
+  Sender->>Form: marks: box, arrow, highlight, hide, line, text<br/>(drag, click then click, or arrow keys and Enter)
+  Form->>Site: POST: message + marked-up PNG in the file field + marks as JSON
+  Site->>Site: checks: PNG or JPEG by its bytes, size, pixels;<br/>text chunks and camera segments removed
+  Site->>Store: feedback/<id>/screenshot.png
+  Site->>Site: Screenshot row, audit feedback.received with its SHA-256
+```
+
+`feedback/capture.js` (on every page but the form; the button is shown only where the browser can take and hand over a picture)
+loads `feedback/vendor/html-to-image-1.11.13/html-to-image.js` (MIT, vendored with its SHA-256s, same origin as the CSP requires) when
+the button is chosen. It draws the page's own elements into a canvas at the window's width and scroll position, leaving out the
+button and whatever lies wholly below the window, and draws a header that stays in view again where the window shows it. Nothing
+leaves the browser until the form is sent. The picture goes to the form through the tab's session storage; the form
+(`feedback/annotate.js`) opens it in a canvas editor whose marks are listed under it in words with a Remove button each, every step
+announced through `window.cedarsAnnounce`. Box, arrow, highlight and hidden area are drawn by dragging, by clicking one point and
+then another (no dragging needed), or with the arrow keys and Enter; text is typed in a field and placed the same way. On sending,
+the marked-up picture (a PNG, or a JPEG when the PNG is over the limit) replaces the file field's content and the marks go as JSON;
+the editor's state survives the form being shown again (Check for answers first, a refusal) and is forgotten on the page the form
+returns to. A message with a screenshot is not held for matching help. Without scripts the form takes an image file as it is.
+
+The service (`screenshots.py`) reads the type from the file's first bytes, its size in pixels from its header (at most 16,384 a side
+and 40 million in all) and its size against `CEDARS_FEEDBACK_SCREENSHOT_MB`, and removes what a file carries besides the picture
+(PNG text, Exif and time chunks; JPEG application segments other than JFIF and the color profile, and comments), so a photo does not
+carry where it was taken. The image is kept in the uploads area under `feedback/<id>/`, with its kind (taken from the page or a
+file), size, SHA-256, dimensions, the sender's description (its text alternative) and the marks (`clean_marks`: known kinds and
+colors, corners inside the image, text cut to 200 characters). It is served from this site by `/feedback/<id>/screenshot` to whoever
+may read the request (`service.can_read`), shown under the messages on the request's pages with the marks in words
+(`screenshots.describe`), and listed as "With a screenshot" in the log. When the request's retention period ends its file is deleted
+with it.
 
 ### 14.3 Work items and the backlog
 
@@ -3073,8 +3124,11 @@ summarize. A pull request that builds part of a service or module updates its su
   its questions, problems and accessibility barriers unless kept private, and accessibility barriers and security concerns are urgent, a
   security concern for system administrators only ([Requests](#142-requests)).
 - The form shows the page's help and, before a question is sent, the parts of Help that match it.
-- Limits `CEDARS_FEEDBACK_MAX_CHARS` and `CEDARS_FEEDBACK_PER_HOUR` on the Limits page.
-- Retention class `feedback` (730 days, closed messages only).
+- Screenshot feedback: a button at the bottom right of every page takes a picture of what the window shows in the browser and opens the
+  form with it, to mark up (box, arrow, highlight, hidden area, freehand line, text; by pointer or keyboard) and send; or an image file.
+  Kept with the request (`Screenshot`), and the log of requests is read by every member of the CPUC ([Requests](#142-requests)).
+- Limits `CEDARS_FEEDBACK_MAX_CHARS`, `CEDARS_FEEDBACK_PER_HOUR` and `CEDARS_FEEDBACK_SCREENSHOT_MB` on the Limits page.
+- Retention class `feedback` (730 days, closed messages only; a screenshot's file goes with its request).
 
 #### 17.2.16 Work items
 

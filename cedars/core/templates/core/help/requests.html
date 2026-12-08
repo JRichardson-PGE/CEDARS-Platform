@@ -8,6 +8,12 @@ the work items are built in the order of the backlog.</p>
   <li>On the page it is about, choose <strong>Feedback on this page</strong>. Say whether it is a question, a problem, an
   accessibility barrier, an idea, a comment or a security concern, and write your message. Leave out customers' names, addresses and
   account numbers.</li>
+  <li>To show what you mean, send a screenshot. <strong>Screenshot feedback</strong>, at the bottom right of every page, takes a
+  picture of what the window shows, in your browser, and opens the form with it. Mark it up with a box, an arrow, a highlight, a freehand
+  line or text, and cover anything personal with Hide. With a keyboard, move the marker on the picture with the arrow keys and press
+  Enter to start a mark and again to finish it; each mark is listed under the picture with a button that removes it. You can also choose
+  a PNG or JPEG file instead (at most the size on <a href="{% url 'limits:index' %}">Limits</a>), and say in a few words what it shows
+  for people who cannot see it.</li>
   <li>Before a question is sent, the form lists the parts of Help that share words with it, in case one answers it. Nothing is sent
   until you choose Send.</li>
   <li>Signed in, you follow it on <a href="{% url 'feedback:mine' %}">My requests</a> (also at the bottom of every page). Signed out, it
@@ -28,7 +34,9 @@ the work items are built in the order of the backlog.</p>
 </ul>
 <h2 id="answering">How the support desk answers</h2>
 <p>The CPUC's support desk (the "Support: answer requests" permission) and its system administrators answer requests on
-{% page_link 'feedback:inbox' "Feedback" %}. Requests waiting on the CPUC are also in their My queue, urgent ones first.</p>
+{% page_link 'feedback:inbox' "Feedback" %}. Requests waiting on the CPUC are also in their My queue, urgent ones first. Every other
+member of the CPUC reads the same list and each request with its screenshot, without the forms to answer; security concerns stay with
+the system administrators.</p>
 <ul>
   <li>Mark a request as being looked at, then answer it or ask the sender a question. A note is for staff only. Close it with a note
   on what was done, or reopen a closed one with a reason. Every step is in the audit log.</li>

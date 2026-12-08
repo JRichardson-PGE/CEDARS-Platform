@@ -12,12 +12,17 @@
   <dt>Status</dt><dd><span class="status {{ fb.status|request_class }}">{{ status_words }}</span>{% if fb.closed_at %} {{ fb.closed_at|date_words }}{% if fb.closed_by %} by {{ fb.closed_by|person }}{% endif %}{% endif %}</dd>
   <dt>Read by</dt><dd>{% if fb.user %}The sender, {% endif %}{{ reads }}{% if fb.private %} (the sender kept it from their organization's administrators){% endif %}</dd>
   <dt>Staff told</dt><dd>{{ fb.notified }}</dd>
+  <dt>Screenshot</dt><dd>{% if shot %}<a href="#request-screenshot">Yes, below</a>{% if shot.marks %} ({{ shot.marks|length }} mark{{ shot.marks|length|pluralize }}){% endif %}{% else %}None{% endif %}</dd>
 </dl>
 <section aria-labelledby="msg-h">
   <h2 id="msg-h">Messages</h2>
   {% include "feedback/_conversation.html" with staff=True %}
   {% if fb.note %}<h3>Note when closed</h3><p class="prewrap">{{ fb.note }}</p>{% endif %}
 </section>
+{% include "feedback/_screenshot.html" %}
+{% if not can_answer %}
+<p id="read-only">You are reading this as a member of the CPUC. The system administrators and the support desk answer requests.</p>
+{% else %}
 {% request_work fb %}
 {% if fb.is_open %}
 {% if fb.status == "new" %}
@@ -65,5 +70,6 @@
     <div class="actions"><button type="submit">Reopen</button></div>
   </form>
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}

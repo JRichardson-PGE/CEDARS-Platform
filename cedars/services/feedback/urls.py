@@ -9,6 +9,7 @@ urlpatterns = [
     path("feedback/organization/", views.organization, name="organization"),
     path("feedback/<int:pk>/", views.request_page, name="request"),
     path("feedback/<int:pk>/reply", views.reply, name="reply"),
+    path("feedback/<int:pk>/screenshot", views.screenshot, name="screenshot"),
     path("feedback/<int:pk>/settle", views.settle, name="settle"),
     path("admin/feedback/", views.inbox, name="inbox"),
     path("admin/feedback/<int:pk>/", views.detail, name="detail"),
