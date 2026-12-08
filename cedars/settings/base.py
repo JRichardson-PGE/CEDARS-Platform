@@ -419,6 +419,7 @@ ETRM_PACKAGE_LIST = int(env("ETRM_PACKAGE_LIST", "300"))  # eTRM measure package
 # and an optional team inbox that gets a copy of each (the CPUC system administrators are told of each one either way).
 CEDARS_FEEDBACK_MAX_CHARS = int(env("CEDARS_FEEDBACK_MAX_CHARS", "4000"))
 CEDARS_FEEDBACK_PER_HOUR = int(env("CEDARS_FEEDBACK_PER_HOUR", "10"))
+CEDARS_FEEDBACK_SCREENSHOT_MB = int(env("CEDARS_FEEDBACK_SCREENSHOT_MB", "5"))  # the largest screenshot sent with one request
 CEDARS_FEEDBACK_EMAIL = env("CEDARS_FEEDBACK_EMAIL", "")
 # Release notes (cedars/services/releases): a note is published at least this many days before its changes take effect; a
 # shorter notice needs a reason, which the note shows. Notes taking effect within this many days are announced on every page.

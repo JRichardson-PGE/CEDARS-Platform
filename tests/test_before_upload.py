@@ -9,7 +9,8 @@ from django.template import Context, Template
 from django.test import RequestFactory
 
 ROOT = Path(__file__).parent.parent / "cedars"
-# Uploads of any kind of file, where no template or rule applies: documents and their attachments, comments' files.
+# Uploads of any kind of file, where no template or rule applies: documents and their attachments, comments' files, a feedback
+# request's screenshot.
 EXEMPT = {
     "modules/documents/templates/documents/version_new.html",
     "modules/documents/templates/documents/comments.html",
@@ -17,6 +18,7 @@ EXEMPT = {
     "modules/documents/templates/documents/response_new.html",
     "modules/documents/templates/documents/study_form.html",
     "services/submissions/templates/submissions/_comments.html",
+    "services/feedback/templates/feedback/form.html",
 }
 
 

@@ -401,7 +401,7 @@ def test_the_form_offers_to_keep_a_request_private(client, signed_in, pge, pge_a
 
 def test_the_cpucs_own_requests_are_shared_with_nobody_else(client, signed_in, cpuc, cpuc_admin):
     fb = service.submit(page="/claims/", message="A staff question", user=cpuc_admin, organisation=cpuc, kind="help", private=True)
-    assert not fb.private and service.readers(fb) == "the CPUC's CEDARS team"
+    assert not fb.private and service.readers(fb) == "the CPUC's staff"
     signed_in(cpuc_admin)
     assert 'name="private"' not in client.get("/feedback/?from=/limits/").content.decode()
     assert client.get("/feedback/organization/").status_code == 404

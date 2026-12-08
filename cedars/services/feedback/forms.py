@@ -31,6 +31,25 @@ class FeedbackForm(forms.Form):
 
     private = forms.BooleanField(label="Keep this from my organization's administrators", required=False)
 
+    screenshot = forms.FileField(
+        label="Image file",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": "image/png,image/jpeg"}),
+    )
+    screenshot_description = forms.CharField(
+        label="What the screenshot shows (optional)",
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Read out in place of the image to people who use a screen reader. Say what it shows and what you marked on it.",
+    )
+    # Filled in by the screenshot editor (feedback/annotate.js): the marks drawn, as JSON, and "1" when it was taken from the page.
+    marks = forms.CharField(widget=forms.HiddenInput, required=False, max_length=200_000)
+    captured = forms.CharField(widget=forms.HiddenInput, required=False, max_length=1)
+
+    MESSAGE_FIELDS = ("kind", "message", "private")  # with "page", a hidden field written on its own
+    SCREENSHOT_FIELDS = ("screenshot", "screenshot_description", "marks", "captured")
+
     def __init__(self, *args, organisation=None, **kwargs):
         super().__init__(*args, **kwargs)
         if organisation is None:  # signed out, or acting for no organization: nobody to keep it from
@@ -43,6 +62,27 @@ class FeedbackForm(forms.Form):
             )
         self.fields["message"].max_length = settings.CEDARS_FEEDBACK_MAX_CHARS
         self.fields["message"].widget.attrs["maxlength"] = str(settings.CEDARS_FEEDBACK_MAX_CHARS)
+        self.fields["screenshot"].help_text = (
+            f"A PNG or JPEG picture of the page, at most {settings.CEDARS_FEEDBACK_SCREENSHOT_MB} MB. Cover anything personal before you "
+            "send it."
+        )
+
+    def message_fields(self):
+        return [self[name] for name in self.MESSAGE_FIELDS if name in self.fields]
+
+    def clean_screenshot(self):
+        """The image's bytes, checked and with the text a file can carry removed (screenshots.check), or None."""
+        from django.core.exceptions import ValidationError
+
+        from . import screenshots
+
+        file = self.cleaned_data.get("screenshot")
+        if not file:
+            return None
+        try:
+            return screenshots.check(screenshots.read(file)).data
+        except screenshots.ScreenshotRefused as e:
+            raise ValidationError(str(e)) from e
 
 
 class CloseForm(forms.Form):

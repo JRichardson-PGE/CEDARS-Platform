@@ -178,6 +178,7 @@ NOT_DESCRIBED: dict[str, str] = {
     "notifications.Notification": "a person's own messages",
     "feedback.Feedback": "messages to the site's administrators",
     "feedback.Reply": "messages to the site's administrators (their replies and the senders')",
+    "feedback.Screenshot": "messages to the site's administrators (the screenshot sent with a request)",
     "testing.ScriptVersion": "testing the site itself (test scripts, rounds and testers' results; not filed data)",
     "testing.Script": "testing the site itself (test scripts, rounds and testers' results; not filed data)",
     "testing.TestCase": "testing the site itself (test scripts, rounds and testers' results; not filed data)",

@@ -11,8 +11,13 @@ and question, replies there, and can say it is settled. The administrators of th
 answer) its questions, problems and accessibility barriers, unless the sender kept one private. A question from the CPUC is in
 the sender's My queue until they reply; requests waiting on the CPUC are in the staff's.
 
-Limits (releases/limits.py): a message has at most CEDARS_FEEDBACK_MAX_CHARS characters, and one sender sends at most
-CEDARS_FEEDBACK_PER_HOUR an hour (signed in: per account; signed out: per keyed hash of the address, which is all that is kept)."""
+A request may carry a screenshot (`Screenshot`, screenshots.py): the page as the sender saw it, taken in their browser and marked
+up there, or an image file they chose. Every member of the CPUC's organization reads the requests and their screenshots (the log
+at /admin/feedback/, read only unless they work on requests), but for security concerns, which stay with the system administrators.
+
+Limits (releases/limits.py): a message has at most CEDARS_FEEDBACK_MAX_CHARS characters, a screenshot at most
+CEDARS_FEEDBACK_SCREENSHOT_MB, and one sender sends at most CEDARS_FEEDBACK_PER_HOUR an hour (signed in: per account; signed out:
+per keyed hash of the address, which is all that is kept)."""
 
 import hashlib
 import hmac
@@ -32,7 +37,8 @@ from cedars.services.accounts import service as access
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.notifications import service as notifications
 
-from .models import Feedback, Reply
+from . import screenshots as shots
+from .models import Feedback, Reply, Screenshot
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +94,22 @@ def for_staff(user):
     return qs if access.is_system_admin(user) else qs.exclude(kind=Feedback.Kind.SECURITY)
 
 
+def reads_log(user, fb: Feedback | None = None) -> bool:
+    """Whether the user reads the log of requests (this one, when given): the staff who work on them, and every member of the
+    CPUC's organization, read only. A security concern is the system administrators' alone. Where views are switched, a member
+    acting for another organization does not (accounts.service.organisations_of)."""
+    if can_answer(user, fb):
+        return True
+    if not access.is_cpuc_staff(user):
+        return False
+    return fb is None or fb.kind != Feedback.Kind.SECURITY or access.is_system_admin(user)
+
+
+def for_log(user):
+    """The requests the log lists for a reader (reads_log): every one but security concerns, which only system administrators see."""
+    return for_staff(user)
+
+
 @transaction.atomic
 def submit(
     *,
@@ -99,9 +121,15 @@ def submit(
     kind: str = Feedback.Kind.COMMENT,
     private: bool = False,
     limited: bool = True,
+    screenshot: bytes | None = None,
+    screenshot_description: str = "",
+    marks=None,
+    captured: bool = False,
 ) -> Feedback:
     """A new request. `limited=False` is for another service sending on a signed-in person's behalf (a tester's findings),
-    which the hourly limit on what one person sends from the form does not count or stop."""
+    which the hourly limit on what one person sends from the form does not count or stop. `screenshot` is an image's bytes (a PNG
+    or a JPEG, checked here), with what the sender said it shows, the marks they drew on it (a list, or its JSON) and whether it
+    was taken from the page (`captured`) rather than chosen as a file."""
     message = (message or "").strip()
     if kind not in Feedback.Kind.values:
         raise FeedbackRefused(
@@ -114,6 +142,12 @@ def submit(
             f"Feedback can be at most {settings.CEDARS_FEEDBACK_MAX_CHARS:,} characters; yours has {len(message):,}. "
             "Shorten it or send it in parts."
         )
+    image = None
+    if screenshot:
+        try:
+            image = shots.check(screenshot)
+        except shots.ScreenshotRefused as e:
+            raise FeedbackRefused(str(e)) from e
     signed_in = user is not None and user.is_authenticated
     key = "" if signed_in else sender_key(address)
     since = timezone.now() - timedelta(hours=1)
@@ -137,16 +171,47 @@ def submit(
         environment=settings.ENVIRONMENT,
         active_at=timezone.now(),
     )
+    after = {"page": fb.page, "kind": fb.kind, "characters": len(message)}
+    if image is not None:
+        shot = _keep_screenshot(fb, image, screenshot_description, marks, captured)
+        after["screenshot"] = {"kind": shot.kind, "bytes": shot.size, "sha256": shot.sha256, "marks": len(shot.marks)}
     audit.record(
         "feedback.received",
         obj=fb,
-        after={"page": fb.page, "kind": fb.kind, "characters": len(message)},
+        after=after,
         actor=fb.user,
         organisation=fb.organisation,
         actor_label="" if signed_in else "public",
     )
     transaction.on_commit(lambda: tell_admins(fb.pk))
     return fb
+
+
+def _keep_screenshot(fb: Feedback, image, description: str, marks, captured: bool) -> Screenshot:
+    """Keep a request's screenshot: the file in the uploads area under the request, and its row."""
+    key, digest = shots.keep(fb.pk, image)
+    return Screenshot.objects.create(
+        feedback=fb,
+        kind=Screenshot.Kind.CAPTURED if captured else Screenshot.Kind.FILE,
+        key=key,
+        content_type=image.content_type,
+        size=len(image.data),
+        sha256=digest,
+        width=image.width,
+        height=image.height,
+        description=" ".join((description or "").split())[:SCREENSHOT_DESCRIPTION_CHARS],
+        marks=shots.clean_marks(marks or [], image.width, image.height),
+    )
+
+
+SCREENSHOT_DESCRIPTION_CHARS = 1000
+
+
+def screenshot_of(fb: Feedback) -> Screenshot | None:
+    try:
+        return fb.screenshot
+    except Screenshot.DoesNotExist:
+        return None
 
 
 def tell_admins(pk: int) -> int:
@@ -219,7 +284,7 @@ def can_read(user, fb: Feedback) -> bool:
     the sender did not keep private) by the administrators of the organization the sender acted for."""
     if user is None or not user.is_authenticated:
         return False
-    return fb.user_id == user.pk or can_answer(user, fb) or organisation_reads(user, fb)
+    return fb.user_id == user.pk or reads_log(user, fb) or organisation_reads(user, fb)
 
 
 def shared_with(organisation) -> bool:
@@ -242,8 +307,8 @@ def readers(fb: Feedback) -> str:
     if fb.kind == Feedback.Kind.SECURITY:
         return "the CPUC's system administrators"
     if shared_with(fb.organisation) and not fb.private and fb.kind in Feedback.FOR_ORGANISATION:
-        return f"the CPUC's CEDARS team and {fb.organisation.code}'s administrators"
-    return "the CPUC's CEDARS team"
+        return f"the CPUC's staff and {fb.organisation.code}'s administrators"
+    return "the CPUC's staff"
 
 
 def for_organisation(organisation):
@@ -455,4 +520,18 @@ QUEUE_MOST = 50  # the queue page shows the oldest; the Feedback page lists them
 def expired(cutoff):
     """Closed messages sent before the cutoff, for the retention job (record class "feedback"). New ones are kept until closed."""
     for fb in Feedback.objects.filter(created_at__lt=cutoff, status=Feedback.Status.CLOSED).only("pk").iterator():
-        yield f"feedback:{fb.pk}", fb.delete
+        yield f"feedback:{fb.pk}", _deleter(fb)
+
+
+def _deleter(fb: Feedback):
+    """Delete a request, and its screenshot's file once the rows are gone."""
+
+    def delete():
+        pk = fb.pk
+        had_screenshot = Screenshot.objects.filter(feedback_id=pk).exists()
+        result = fb.delete()
+        if had_screenshot:
+            transaction.on_commit(lambda: shots.remove(pk))
+        return result
+
+    return delete

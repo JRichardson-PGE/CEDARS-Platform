@@ -6,6 +6,7 @@ PII grant and an open recertification, so the tables and forms are not empty."""
 
 import io
 import json
+import re
 import zipfile
 from datetime import date, timedelta
 from decimal import Decimal
@@ -573,6 +574,19 @@ def _claims_package(cpuc_admin) -> bytes:
     return content
 
 
+def _grey_png(width, height) -> bytes:
+    """A plain grey PNG, for a screenshot sent with a request."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    rows = b"".join(b"\x00" + b"\xc8" * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
 def _role_templates_and_feedback(cpuc_admin, pge, pge_admin, analyst, make_user):
     """The starter role templates (seeded by a migration, which the transactional tests flush, so seeded again),
     a member granted one, a retired template; a new feedback message from a member and a closed one sent signed out."""
@@ -594,6 +608,10 @@ def _role_templates_and_feedback(cpuc_admin, pge, pge_admin, analyst, make_user)
         user=analyst,
         organisation=pge,
         kind="barrier",
+        screenshot=_grey_png(320, 200),
+        screenshot_description="The Budgets page with the year filter boxed",
+        marks=[{"kind": "box", "color": "red", "x": 20, "y": 30, "x2": 160, "y2": 80}, {"kind": "text", "x": 30, "y": 100, "text": "Here"}],
+        captured=True,
     )
     closed = feedback.submit(page="/data/overview/", message="Could the chart show 2027 too?\nThanks!", address="203.0.113.5")
     feedback.close(cpuc_admin, closed, "Added in the next release.")
@@ -2071,6 +2089,95 @@ def test_the_request_form_holds_a_question_with_what_may_answer_it(browser, axe_
     assert steps and not [s["title"] for s in steps if not s["found"] and not s["optional"]], steps
     assert overflow <= 0, f"the held form scrolls sideways by {overflow} px at 320 px wide"
     assert Feedback.objects.count() == before + 1
+
+
+def _screenshot_to_form(page, scroll=400):
+    """Scrolls the page, chooses Screenshot feedback by keyboard and waits for the form with the picture open to mark up."""
+    page.evaluate(f"window.scrollTo(0, {scroll})")
+    button = page.get_by_role("button", name="Screenshot feedback")
+    button.wait_for(state="visible")
+    button.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_url(re.compile(r"/feedback/\?from="))
+    page.locator("#shot-editor").wait_for(state="visible")
+
+
+def _mark_by_keyboard(page):
+    """A box drawn with the arrow keys and Enter, then text placed the same way: two marks, each listed and announced."""
+    canvas = page.locator("#shot-canvas")
+    canvas.focus()
+    page.keyboard.press("Enter")
+    for key in ["Shift+ArrowRight"] * 6 + ["Shift+ArrowDown"] * 3:
+        page.keyboard.press(key)
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.getElementById('announcer').textContent.indexOf('Box added') >= 0")
+    page.get_by_role("button", name="Text", exact=True).click()
+    page.get_by_label("Text to add").fill("This total is wrong")
+    page.keyboard.press("Enter")  # from the text field, back to the picture
+    page.keyboard.press("Shift+ArrowLeft")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelectorAll('#shot-marks li').length === 2")
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_screenshot_feedback_by_keyboard(browser, axe_source, site, scene, scheme):
+    """Screenshot feedback takes a picture of what the window shows and opens the form with it; marks are drawn with the keyboard,
+    listed, removed by their buttons, and the form with the editor open is axe clean and reflows. Sending it keeps the picture with
+    the request."""
+    from cedars.services.feedback.models import Feedback
+
+    before = set(Feedback.objects.values_list("pk", flat=True))
+    context, page = _open(
+        browser, site, scene, "/limits/", "pge_admin", color_scheme=scheme, bypass_csp=True, viewport={"width": 1280, "height": 720}
+    )
+    _screenshot_to_form(page)
+    size = page.evaluate("[document.getElementById('shot-canvas').width, document.getElementById('shot-canvas').height]")
+    _mark_by_keyboard(page)
+    assert "Text, red" in page.locator("#shot-marks").inner_text()
+    page.get_by_role("button", name="Remove mark 2, text").click()
+    assert page.locator("#shot-marks li").count() == 1
+    found = _violations(page, axe_source)
+    steps = page.evaluate("window.cedarsTourFound ? window.cedarsTourFound() : null")
+    page.set_viewport_size({"width": 320, "height": 640})
+    overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.get_by_label("Your message").fill("The limits table is cut off on the right.")
+    page.get_by_label("What the screenshot shows (optional)").fill("The Limits page, with the table boxed")
+    page.get_by_role("button", name="Send", exact=True).click()
+    page.wait_for_url("**/limits/")
+    context.close()
+    assert 1200 <= size[0] <= 1280 and size[1] == 720, size
+    assert not found, json.dumps(found, indent=1)
+    assert steps and not [s["title"] for s in steps if not s["found"] and not s["optional"]], steps
+    assert overflow <= 0, f"the form with the screenshot editor scrolls sideways by {overflow} px at 320 px wide"
+    sent = Feedback.objects.exclude(pk__in=before).get()
+    shot = sent.screenshot
+    assert (shot.kind, shot.content_type, len(shot.marks), shot.marks[0]["kind"]) == ("captured", "image/png", 1, "box")
+    assert shot.description == "The Limits page, with the table boxed" and (shot.width, shot.height) == tuple(size)
+    sent.delete()  # leave the scene as it was for the other checks
+
+
+def test_screenshot_feedback_under_the_sites_csp(browser, site, scene):
+    """The capture runs under the site's own Content-Security-Policy (same-origin scripts, no inline styles), with no refusal in the
+    console, and the button stays clear of what it could cover: the foot leaves room for it at the end of the page."""
+    from cedars.services.feedback.models import Feedback
+
+    before = set(Feedback.objects.values_list("pk", flat=True))
+    context, page = _open(browser, site, scene, "/limits/", "pge_admin", viewport={"width": 1280, "height": 720})
+    refused = []
+    page.on("console", lambda m: refused.append(m.text) if "Content Security Policy" in m.text or "Refused" in m.text else None)
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    fab = page.evaluate("document.getElementById('shot-fab').getBoundingClientRect().top")
+    links = page.evaluate("Math.max(...[...document.querySelectorAll('footer a')].map(a => a.getBoundingClientRect().bottom))")
+    _screenshot_to_form(page, scroll=0)
+    problem = page.locator("#shot-problem").is_visible()
+    page.get_by_label("Your message").fill("A screenshot under the site's policy.")
+    page.get_by_role("button", name="Send", exact=True).click()
+    page.wait_for_url("**/limits/")
+    context.close()
+    assert links <= fab, "the button covers the foot's links at the end of the page"
+    assert not problem and not refused, refused
+    Feedback.objects.exclude(pk__in=before).delete()
 
 
 def test_a_test_keeps_what_is_typed(browser, site, scene):

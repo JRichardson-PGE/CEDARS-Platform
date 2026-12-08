@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load work_tags %}
+{% load static work_tags %}
 {% block title %}Get help or send feedback{% endblock %}
 {% block content %}
 <div class="page-title"><h1>Get help or send feedback</h1>{% page_help "feedback/form" %}</div>
@@ -16,9 +16,48 @@
   </ul>
 </section>
 {% endif %}
-<form method="post" class="stack form-narrow" id="request-form">{% csrf_token %}
-  <input type="hidden" name="help" value="{{ help_key }}">
-  {% for field in form %}{{ field.as_field_group }}{% endfor %}
+<form method="post" class="stack form-narrow" id="request-form" enctype="multipart/form-data">{% csrf_token %}
+  <input type="hidden" name="help" value="{{ help_key }}">{{ form.page }}
+  {% for field in form.message_fields %}{{ field.as_field_group }}{% endfor %}
+  {% comment %}The screenshot: without scripts an image file to choose; with them (feedback/annotate.js) the picture of the page taken
+     with Screenshot feedback, or the chosen file, opens in the editor to mark up, and the marked-up picture is sent in the file's place.{% endcomment %}
+  <fieldset class="screenshot" id="screenshot" data-posted="{% if posted %}1{% endif %}" data-max-mb="{{ screenshot_mb }}">
+    <legend>Screenshot (optional)</legend>
+    <p class="small" id="shot-intro">A picture of the page helps the team see what you mean. Use <strong>Screenshot feedback</strong> at the bottom right of any page to take one of what you see there, then mark it up here, or choose an image file. Cover anything personal with Hide before you send it.</p>
+    <p class="status warn" id="shot-problem" hidden></p>
+    <div id="shot-editor" class="shot-editor" hidden>
+      <div class="shot-tools" role="group" aria-label="Marking tools">
+        <button type="button" data-tool="box" aria-pressed="true">Box</button>
+        <button type="button" data-tool="arrow" aria-pressed="false">Arrow</button>
+        <button type="button" data-tool="highlight" aria-pressed="false">Highlight</button>
+        <button type="button" data-tool="hide" aria-pressed="false">Hide</button>
+        <button type="button" data-tool="pen" aria-pressed="false">Draw</button>
+        <button type="button" data-tool="text" aria-pressed="false">Text</button>
+      </div>
+      <div class="shot-options">
+        <div><label for="shot-color">Color</label>
+          <select id="shot-color">
+            <option value="red">Red</option><option value="blue">Blue</option><option value="green">Green</option><option value="black">Black</option>
+          </select></div>
+        <div id="shot-text-field" hidden><label for="shot-text">Text to add</label>
+          <input id="shot-text" type="text" maxlength="200" aria-describedby="shot-text-help">
+          <span class="small muted" id="shot-text-help">Type it, then click the picture, or press Enter on it, where it goes.</span></div>
+      </div>
+      <p class="small muted" id="shot-keys">On the picture: drag, or click one corner and then the other, to draw a box, an arrow, a highlight or a hidden area; click where text goes. With a keyboard: move the marker with the arrow keys (hold Shift for larger steps), press Enter to start a mark and Enter again to finish it, and Escape to cancel.</p>
+      <div class="shot-frame"><canvas id="shot-canvas" tabindex="0" role="application" aria-roledescription="screenshot editor" aria-label="Screenshot to mark up" aria-describedby="shot-keys shot-count"></canvas></div>
+      <p class="small" id="shot-count">No marks yet.</p>
+      <ol class="shot-marks" id="shot-marks" aria-label="Marks on the screenshot"></ol>
+      <div class="actions">
+        <button type="button" id="shot-undo" aria-disabled="true">Undo the last mark</button>
+        <button type="button" id="shot-clear" aria-disabled="true">Remove every mark</button>
+        <button type="button" id="shot-remove">Remove the screenshot</button>
+      </div>
+    </div>
+    <div id="shot-file">{{ form.screenshot.as_field_group }}</div>
+    {{ form.screenshot_description.as_field_group }}
+    {{ form.marks }}{{ form.captured }}
+    {% if posted and not form.screenshot.errors %}<p class="small muted" id="shot-again">Without scripts, a chosen file is not kept when the page is shown again: choose it again before you send.</p>{% endif %}
+  </fieldset>
   {% if checked %}
   <input type="hidden" name="checked" value="1">
   <section class="card" aria-labelledby="matches-h" id="matches" tabindex="-1">
@@ -41,3 +80,4 @@
 </form>
 <p class="small muted">For a question about a filing or a deadline, see <a href="{% url 'core:help' %}">Help</a>, which also says how to reach the CPUC.</p>
 {% endblock %}
+{% block scripts %}<script src="{% static 'feedback/annotate.js' %}" defer></script>{% endblock %}

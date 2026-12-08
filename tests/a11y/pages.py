@@ -258,6 +258,9 @@ PAGES = [
     ("feedback-request-received", "/feedback/{feedback}/", "analyst"),
     ("feedback-request-closed", "/feedback/{feedback_settled}/", "analyst"),
     ("feedback-form", "/feedback/?from=/budgets/", None),
+    # every member of the CPUC reads the log and each request with its screenshot, without the forms to answer
+    ("feedback-inbox-cpuc-reader", "/admin/feedback/?status=all", "approver"),
+    ("feedback-new-cpuc-reader", "/admin/feedback/{feedback}/", "approver"),
     # Work items; the scene's {work_item} (in the backlog, joined to {feedback}, a decline and a public item waiting for
     # approval), {work_proposed}, {work_declined}
     ("work-backlog", "/admin/work/", "cpuc_admin"),

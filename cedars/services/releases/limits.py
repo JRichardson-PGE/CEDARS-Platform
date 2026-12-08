@@ -267,6 +267,16 @@ LIMITS = [
         "CEDARS_FEEDBACK_PER_HOUR",
     ),
     Limit(
+        "feedback_screenshot_mb",
+        "Size of a screenshot sent with feedback",
+        UPLOADS,
+        lambda: settings.CEDARS_FEEDBACK_SCREENSHOT_MB,
+        "MB",
+        "The screenshot, taken from the page or chosen as a PNG or JPEG file, sent with one message from the Feedback form.",
+        "The message is not sent. Take the screenshot of a smaller part of the page, or choose a smaller file.",
+        "CEDARS_FEEDBACK_SCREENSHOT_MB",
+    ),
+    Limit(
         "load_shape_mb",
         "Size of a load shape upload",
         UPLOADS,

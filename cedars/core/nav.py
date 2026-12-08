@@ -9,6 +9,7 @@ empty. Who sees an item (`Item.who`, any one of them is enough):
   "public"    signed out, or a member of none: the Published data items a member finds under Filings and Reference data instead
   "sysadmin" / "org_admin" / "steward" / "support" (the CPUC's support desk) / "work" (a backlog manager or approver of work items)
   "approver" (a CPUC approver of any filing module, or their delegate)
+  "cpuc" (a member of the CPUC's organization, whatever they hold; where views are switched, only while acting for the CPUC)
   "delegator" (a CPUC approver of programs or of a filing module, who may name delegates)
 
 The menu that holds the open page is highlighted, set by the page and not by its address (navigation review D4): each item names the
@@ -151,6 +152,7 @@ NO_MENU = (
     "feedback:organization",
     "feedback:request",
     "feedback:reply",
+    "feedback:screenshot",
     "feedback:settle",
     "known:*",
     "testing:mine",
@@ -555,7 +557,7 @@ MENUS = (
                     Item(
                         "Feedback",
                         "feedback:inbox",
-                        ("sysadmin", "support"),
+                        ("sysadmin", "support", "cpuc"),
                         pages=(
                             "feedback:detail",
                             "feedback:start",
@@ -565,7 +567,7 @@ MENUS = (
                             "feedback:close",
                             "feedback:reopen",
                         ),
-                        about="Questions, problems, ideas and comments people sent from a page's Feedback link, to answer.",
+                        about="Questions, problems, ideas and comments, with any screenshots, sent from a page's Feedback link.",
                     ),
                     Item(
                         "Work items",
@@ -694,6 +696,8 @@ def roles_of(user, orgs=None) -> set[str]:
         out.add("org_admin")
     if cpuc is not None and is_approver(user, cpuc, mine):
         out.add("approver")
+    if cpuc is not None and access.is_cpuc_staff(user):
+        out.add("cpuc")
     if any(p.endswith(".approve") and p.split(".")[0] in DELEGATING_MODULES for p in mine):
         out.add("delegator")
     return out

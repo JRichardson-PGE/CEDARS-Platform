@@ -1266,3 +1266,46 @@ ol.conversation { list-style: none; padding: 0; margin: .5rem 0 1rem; max-width:
 ol.conversation > li { margin: 0 0 .7rem; }
 ol.conversation h3 { margin-top: 0; font-size: 1rem; }
 ul.suggestions { padding-left: 1.2rem; } ul.suggestions li { margin: .5rem 0; }
+
+/* ---------- Screenshot feedback (feedback/capture.js, feedback/annotate.js) ---------- */
+/* The button stays at the bottom right of the window on every page, so it takes a picture of what the person is looking at wherever
+   they are. scroll-padding keeps a focused control clear of it (focus not obscured, 2.4.11), the foot leaves room for it at the end of
+   the page, it moves above a page's Save bar, and it steps aside while a tour is open. Below 600 px it is a round button with the
+   camera alone (its name stays "Screenshot feedback"). */
+.shot-fab { position: fixed; right: 1rem; bottom: 1rem; z-index: 9; }
+.shot-fab button { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); border-radius: 999px; min-height: 44px;
+  padding: .55rem 1rem; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+.shot-fab button:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-fg); }
+.shot-fab button svg { fill: currentColor; flex: none; }
+html:has(.shot-fab:not([hidden])) { scroll-padding-bottom: 4.5rem; }
+body:has(.shot-fab:not([hidden])) .foot { padding-bottom: 4.5rem; }
+@media (min-height: 480px) { html:has(.save-bar) .shot-fab { bottom: 5.5rem; } html:has(.save-bar):has(.shot-fab:not([hidden])) { scroll-padding-bottom: 9rem; } }
+body:has(dialog.tour[open]) .shot-fab { display: none; }
+@media (max-width: 599px) {
+  .shot-fab button { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .shot-fab-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media print { .shot-fab { display: none !important; } }
+@media (forced-colors: active) { .shot-fab button { border: 2px solid ButtonText; } }
+
+/* The editor on the Feedback form. A pressed tool says so by a tick as well as its color. The picture keeps its proportions and fits the
+   column; the marker drawn on it for keyboard use is drawn by the script, and the focus ring is the site's. */
+.form-narrow:has(#shot-editor:not([hidden])) { max-width: 72rem; }   /* room to mark up a picture of a wide window */
+fieldset.screenshot legend { font-weight: 600; padding: 0 .3rem; }
+.shot-tools { display: flex; flex-wrap: wrap; gap: .4rem; margin: .3rem 0 .6rem; }
+.shot-tools button[aria-pressed="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 700; }
+.shot-tools button[aria-pressed="true"]::before { content: "\2713"; }
+.shot-options { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: flex-end; margin-bottom: .5rem; }
+.shot-options > div { display: flex; flex-direction: column; gap: .2rem; }
+.shot-options input[type="text"] { min-width: min(18rem, 100%); }
+.shot-frame { max-width: 100%; overflow: auto; border: 1px solid var(--control); border-radius: var(--r); background: var(--surface-2); line-height: 0; }
+.shot-frame canvas { display: block; max-width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+.shot-frame canvas:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+ol.shot-marks { margin: .3rem 0 .5rem; padding-left: 1.4rem; }
+ol.shot-marks li { margin: .15rem 0; }
+ol.shot-marks button { min-height: 24px; padding: .1rem .5rem; font-size: .85rem; margin-left: .4rem; }
+
+/* A request's screenshot on its pages: the picture fits the column and opens full size. */
+figure.feedback-shot { margin: 1rem 0; max-width: 100%; }
+figure.feedback-shot img { display: block; max-width: 100%; height: auto; border: 1px solid var(--control); border-radius: var(--r); }
+figure.feedback-shot figcaption { margin-top: .4rem; color: var(--fg-2); }
