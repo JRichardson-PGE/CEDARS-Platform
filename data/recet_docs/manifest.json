@@ -1,13 +1,13 @@
 {
   "engine": {
-    "version": "0.1.106",
-    "commit": "60d9c13c90791d3001b1f5408b8164b793c1b591"
+    "version": "0.1.107",
+    "commit": "074e52a91d25ec7b3625d8b162e964c2deb98e61"
   },
   "documents": {
     "INPUT_FORMATS.md": "5b69d084c0d534f8f7e30c78807e71e9c278eadfdfa85a484bd556c05e94af87",
-    "INPUT_FIELDS.md": "e1f782a1d9fc25149bc2ccf95789999744eded9bb576edb7cfe3798b9dcfb840",
+    "INPUT_FIELDS.md": "e59d7599a0ef0d185fa6b4e7ff3d28b1d210c80f04636b0bef2fb919050f17fb",
     "OUTPUT_FIELDS.md": "d0a09a27b9add8fd96274700cf1501423fbdeee049bb5fffddcdb93e4438944e",
-    "CALCULATIONS.md": "c2b5feeb0324d1d5c65e69d4968eb821c9585d5490796756590faba28a650ec4",
+    "CALCULATIONS.md": "9fa26028c9dadc07f11845aa527a0ba02b808600b2f7c50a84c98e581e7ff25f",
     "COST_TESTS.md": "0feee33d17c812e50fb258743fe0766bacdd42e8aa1218edbf9008a2cd35ec94",
     "USER_GUIDE.md": "0837769244986b7558f8b1b52ae06065011bbaaa6d9faca44c116f18d64e5a47",
     "WORKER.md": "6bf0c043c4ad176cbb15abfd0f01c3c3d317c4a203a87ddc2f6b29222a5bcf20",
