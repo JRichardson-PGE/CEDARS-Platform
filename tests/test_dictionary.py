@@ -20,7 +20,7 @@ def catalog(db):
 
 
 def test_the_catalog_carries_every_attribute(catalog):
-    assert catalog.label == "ReCET 0.1.107"
+    assert catalog.label == "ReCET 0.1.108"
     f = service.resolve("ElecBen")
     assert f.kind == "output" and "TRC" in f.cost_tests and f.unit.startswith("Dollars") and f.time_basis and f.aggregation
     assert catalog.fields.count() > 300
