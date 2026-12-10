@@ -21,7 +21,7 @@ from cedars.services.releases import mandates
 from .conftest import page_only
 
 pytestmark = pytest.mark.django_db
-CATALOG = Path(__file__).parent.parent / "data" / "dictionary" / "recet-0.1.107.json"
+CATALOG = Path(__file__).parent.parent / "data" / "dictionary" / "recet-0.1.108.json"
 REVIEWS = {
     "reason": "No PA files it and no report reads it.",
     "usage": "Blank on every record filed 2024-2026.",

@@ -10,7 +10,7 @@ from cedars.services.dictionary import platform, service
 from cedars.services.dictionary.models import CatalogVersion, Field
 from tests.test_us_spelling import BRITISH
 
-CATALOG = Path(__file__).parent.parent / "data" / "dictionary" / "recet-0.1.107.json"
+CATALOG = Path(__file__).parent.parent / "data" / "dictionary" / "recet-0.1.108.json"
 
 
 @pytest.fixture
