@@ -1,7 +1,7 @@
 {
   "engine": {
-    "version": "0.1.107",
-    "commit": "074e52a91d25ec7b3625d8b162e964c2deb98e61"
+    "version": "0.1.108",
+    "commit": "241d602855cb40d8a8e8c5a80fed84c2af81f0bc"
   },
   "documents": {
     "INPUT_FORMATS.md": "5b69d084c0d534f8f7e30c78807e71e9c278eadfdfa85a484bd556c05e94af87",
