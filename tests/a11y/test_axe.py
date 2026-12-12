@@ -1850,6 +1850,35 @@ def test_new_run_switch_and_purpose_work_with_the_keyboard(browser, site, scene)
     context.close()
 
 
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_new_run_names_what_the_chosen_zip_holds(browser, axe_source, site, scene, scheme):
+    """Choosing a job zip lists its files as the platform will read them, before anything is sent (Jake, 2026-12-12): a name it does
+    not take gets the nearest one it does, and RunOptions' settings are shown."""
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("Measure.csv", "CEInputID|PrgID\nM1|P\n")
+        z.writestr("RunParamters.csv", "PA\n")
+        z.writestr("RunOptions.csv", "Setting,Value\ncompare_with,2026\n")
+        z.writestr("__MACOSX/._Measure.csv", "")
+    viewport = {"width": 1280, "height": 900}
+    context, page = _open(
+        browser, site, scene, "/calculations/new/?mode=basic", "analyst", viewport=viewport, color_scheme=scheme, bypass_csp=True
+    )
+    page.set_input_files("#id_job", files=[{"name": "job.zip", "mimeType": "application/zip", "buffer": buf.getvalue()}])
+    box = page.locator("#zip-contents")
+    box.wait_for(state="visible")
+    text = box.inner_text()
+    assert "The zip holds 3 files; 1 to fix" in text, text
+    assert "did you mean RunParameters.csv?" in text and "Measure records (required)" in text
+    page.wait_for_function("document.querySelector('#zip-contents').innerText.includes('compare_with = 2026')")
+    found = _violations(page, axe_source, header_menus=False)
+    assert not found, found
+    context.close()
+
+
 def test_new_run_hints_are_behind_info_buttons(browser, site, scene):
     """New run's field hints sit behind an "i" button beside each label (Jake, 2026-11-09), not under the controls. Each button is
     named for its field, opens its hint with the keyboard, a click or a resting mouse; the hint stays open while the pointer is on it

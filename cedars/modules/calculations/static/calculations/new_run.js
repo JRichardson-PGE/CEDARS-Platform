@@ -194,3 +194,174 @@
     });
   });
 })();
+
+// What the chosen job zip holds (Jake, 2026-12-12), read in the browser from the zip's own list of files (its central directory; only
+// the end of the file is read, and RunOptions when the browser can unzip it), and named as the platform will read it: a file it does not
+// take is marked, with the nearest name it does take. Nothing is sent. Without scripts, or for a file that is not a zip, the same checks
+// run when the form is sent.
+(function () {
+  "use strict";
+  var input = document.getElementById("id_job");
+  var box = document.getElementById("zip-contents");
+  var data = document.getElementById("zip-names");
+  if (!input || !box || !data || !window.DataView || !window.Blob || !Blob.prototype.arrayBuffer) return;
+  var cfg = JSON.parse(data.textContent);
+  var summary = document.getElementById("zip-summary");
+  var list = box.querySelector(".zip-list");
+
+  function say(t) { if (window.cedarsAnnounce) window.cedarsAnnounce(t); }
+  function stem(name) {
+    var base = name.replace(/\\/g, "/").split("/").pop();
+    var dot = base.lastIndexOf(".");
+    var s = (dot > 0 ? base.slice(0, dot) : base).replace(/[\s_\-]/g, "").toLowerCase();
+    return s.indexOf("template") === 0 ? s.slice(8) : s;
+  }
+  function suffix(name) { var m = /\.[^./\\]+$/.exec(name); return m ? m[0].toLowerCase() : ""; }
+  function distance(a, b) {
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) d[i] = [i];
+    for (j = 0; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  function nearest(name) {
+    var s = stem(name), best = null, score = 0;
+    Object.keys(cfg.known).forEach(function (k) {
+      var r = 1 - distance(s, k) / Math.max(s.length, k.length, 1);
+      if (r > score) { score = r; best = k; }
+    });
+    return score >= 0.75 ? cfg.known[best] : "";
+  }
+  function skipped(name) {
+    var parts = name.split("/"), base = parts[parts.length - 1];
+    return parts.indexOf("__MACOSX") >= 0 || base.charAt(0) === "." || cfg.skipped.indexOf(base.toLowerCase()) >= 0;
+  }
+  function what(name) {
+    var s = stem(name), sx = suffix(name);
+    if (cfg.labels[s] && cfg.suffixes[s].indexOf(sx) >= 0) return s;
+    if (/outputs$/.test(s) && (sx === ".csv" || sx === ".txt")) return "cetoutputs";
+    return null;
+  }
+
+  function u16(v, at) { return v.getUint16(at, true); }
+  function u32(v, at) { return v.getUint32(at, true); }
+  function entries(file) {
+    var tail = Math.min(file.size, 65557);
+    return file.slice(file.size - tail).arrayBuffer().then(function (buf) {
+      var v = new DataView(buf), at = -1, i;
+      for (i = buf.byteLength - 22; i >= 0; i--) if (u32(v, i) === 0x06054b50) { at = i; break; }
+      if (at < 0) return null;
+      var size = u32(v, at + 12), offset = u32(v, at + 16);
+      if ((offset === 0xffffffff || size === 0xffffffff) && at >= 20 && u32(v, at - 20) === 0x07064b50) {
+        var z64 = Number(v.getBigUint64(at - 12, true));
+        return file.slice(z64, z64 + 56).arrayBuffer().then(function (b) {
+          var w = new DataView(b);
+          return directory(file, Number(w.getBigUint64(48, true)), Number(w.getBigUint64(40, true)));
+        });
+      }
+      return directory(file, offset, size);
+    });
+  }
+  function directory(file, offset, size) {
+    return file.slice(offset, offset + size).arrayBuffer().then(function (buf) {
+      var v = new DataView(buf), out = [], at = 0, dec = new TextDecoder();
+      while (at + 46 <= buf.byteLength && u32(v, at) === 0x02014b50) {
+        var n = u16(v, at + 28), e = u16(v, at + 30), c = u16(v, at + 32);
+        out.push({
+          name: dec.decode(new Uint8Array(buf, at + 46, n)),
+          method: u16(v, at + 10),
+          flags: u16(v, at + 8),
+          packed: u32(v, at + 20),
+          header: u32(v, at + 42),
+        });
+        at += 46 + n + e + c;
+      }
+      return out;
+    });
+  }
+  function readOptions(file, entry) {
+    if (entry.flags & 1 || entry.packed > (1 << 20)) return Promise.resolve(null);
+    if (entry.method !== 0 && !(entry.method === 8 && window.DecompressionStream)) return Promise.resolve(null);
+    return file.slice(entry.header, entry.header + 30).arrayBuffer().then(function (b) {
+      var v = new DataView(b), start = entry.header + 30 + u16(v, 26) + u16(v, 28);
+      var raw = file.slice(start, start + entry.packed);
+      var stream = entry.method === 8 ? raw.stream().pipeThrough(new DecompressionStream("deflate-raw")) : raw.stream();
+      return new Response(stream).text();
+    }).then(function (text) {
+      var rows = text.replace(/^﻿/, "").split(/\r?\n/).map(function (l) { return l.split(l.indexOf("|") >= 0 ? "|" : ","); });
+      return rows.filter(function (r, i) { return r[0] && r[0].trim() && !(i === 0 && r[0].trim().toLowerCase() === "setting"); })
+        .map(function (r) { return r[0].trim() + " = " + (r[1] || "").trim(); });
+    }).catch(function () { return null; });
+  }
+
+  function item(name, text, cls) {
+    var li = document.createElement("li");
+    var code = document.createElement("code");
+    code.textContent = name;
+    var span = document.createElement("span");
+    span.textContent = text;
+    if (cls) span.className = cls;
+    li.appendChild(code);
+    li.appendChild(span);
+    list.appendChild(li);
+    return li;
+  }
+
+  input.addEventListener("change", function () {
+    list.textContent = "";
+    var file = input.files && input.files[0];
+    if (!file) { box.hidden = true; return; }
+    entries(file).then(function (all) {
+      if (!all) {
+        box.hidden = false;
+        summary.textContent = "This is not a zip the page can read; it is checked when you start the run.";
+        say(summary.textContent);
+        return;
+      }
+      var names = all.map(function (e) { return e.name; });
+      if (names.indexOf("[Content_Types].xml") >= 0 && names.indexOf("xl/workbook.xml") >= 0) {
+        box.hidden = false;
+        summary.textContent = "An Excel job workbook: its sheets are read when the run starts.";
+        say(summary.textContent);
+        return;
+      }
+      var files = all.filter(function (e) { return !/\/$/.test(e.name) && !skipped(e.name); });
+      var bad = 0, seen = {}, options = null, measure = false;
+      files.forEach(function (e) {
+        var key = what(e.name);
+        var deep = e.name.split("/").length > 2;
+        if (!key || deep) {
+          bad += 1;
+          var near = nearest(e.name);
+          item(e.name, "Not a file the job takes" + (near ? ": did you mean " + near + "?" : ""), "bad");
+          return;
+        }
+        var label = cfg.labels[key] || cfg.labels.cetoutputs;
+        if (seen[label]) { bad += 1; item(e.name, "A second " + label.toLowerCase() + " file: keep one", "bad"); return; }
+        seen[label] = true;
+        if (key === "measure") measure = true;
+        var note = cfg.not_used.indexOf(key) >= 0 ? " (not used: the platform's own is every run's)" :
+          cfg.analysis_only.indexOf(key) >= 0 ? " (analysis runs only)" : "";
+        var li = item(e.name, label + note);
+        if (key === "runoptions") options = { entry: e, li: li };
+        if (e.flags & 1) { bad += 1; item(e.name, "Password-protected: zip it without a password", "bad"); }
+      });
+      if (!measure) { bad += 1; item("Measure.csv", "Missing: the zip needs the measure records", "bad"); }
+      box.hidden = false;
+      summary.textContent = bad
+        ? "The zip holds " + files.length + " file" + (files.length === 1 ? "" : "s") + "; " + bad + " to fix before the run can start:"
+        : "The zip holds " + files.length + " file" + (files.length === 1 ? "" : "s") + ", each one the run takes:";
+      say(summary.textContent);
+      if (options) {
+        readOptions(file, options.entry).then(function (rows) {
+          if (!rows) return;
+          var s = document.createElement("span");
+          s.className = "note";
+          s.textContent = rows.length ? "Sets " + rows.join("; ") + "; a setting you change here wins" : "Sets nothing";
+          options.li.appendChild(s);
+        });
+      }
+    }).catch(function () { box.hidden = true; });
+  });
+})();

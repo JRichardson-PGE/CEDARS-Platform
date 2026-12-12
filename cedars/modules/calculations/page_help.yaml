@@ -55,6 +55,8 @@ calculations/new:
       for a filing.
   how:
     - Basic and Advanced, at the top, switch how much of the page is shown. The page opens in the one you used last.
+    - Choosing a job zip lists the files in it as the run will read them, before anything is sent, with the nearest name for a file it
+      does not take and the settings RunOptions sets.
     - The i button beside an option's name explains it. Press it (or rest the mouse on it) to read the text; Escape or a click elsewhere
       closes it.
     - Templates to download, at the top, gives the engine's own job workbook, Measure.csv header and optional-file templates.

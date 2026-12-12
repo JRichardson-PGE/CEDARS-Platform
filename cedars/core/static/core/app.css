@@ -465,6 +465,13 @@ main.page .wide-text :is(p:not(.alert, .coming-changes, .tour-offer, .notices, .
 .uses dd { margin: 0; font-weight: 600; }
 .uses p { margin: 0; }
 .uses .custom { color: var(--warn); }
+/* New run: what the chosen job zip holds, before it is sent */
+.zip-contents { border-top: 1px solid var(--line); padding-top: .5rem; }
+.zip-contents p { margin: 0 0 .25rem; }
+.zip-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: .15rem 1.5rem; }
+.zip-list li { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+.zip-list .bad { color: var(--bad); font-weight: 600; }
+.zip-list .note { color: var(--fg-2); font-size: .9rem; }
 .inline-form { display: inline; margin: 0; }
 .filters { display: flex; gap: .75rem 1rem; align-items: flex-end; flex-wrap: wrap; margin: 0 0 1rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .filters > label, .filters > fieldset, .filters > div { min-width: 0; max-width: 100%; }
