@@ -47,6 +47,17 @@ first until they do.</p>
   the test's benefits without counting it in the benefits the program costs are shared by; <code>share x ProgramCosts</code> is the
   test's own share of the program costs and <code>share(TRC) x ProgramCosts</code> takes TRC's.</li>
 </ul>
+<h2>Run purposes</h2>
+<ul class="links">
+  <li>A <a href="{% url 'calculations:purposes' %}">run purpose</a> is a standard run, such as one year's claims or a budget filing. It
+  sets the engine release, the ACC, market effects, what the run is priced for, the CEDARS filing checks, the cost-test set, the
+  societal test and whether statewide programs are allocated to the IOUs. Every purpose uses the earliest claim year in the job as its
+  First Year.</li>
+  <li>A run that names a purpose takes its settings; a run that changes any of them is Custom, and its page names the settings it
+  changed.</li>
+  <li>CPUC system administrators keep the list. A change to a purpose's settings is a new version with its reason, and each run records
+  the version it used, so a run made before an ACC fix still says what it was priced with.</li>
+</ul>
 <h2>Learn more</h2>
 <ul class="links">
   <li><a href="{% url 'core:recet_docs' %}">Engine documentation</a>: the calculation engine's reference, including the cost tests and

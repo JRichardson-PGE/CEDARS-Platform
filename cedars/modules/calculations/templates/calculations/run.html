@@ -112,6 +112,7 @@ differences are in <a href="{% url 'calculations:run_file' run.pk cet_comparison
 <dl class="facts">
   <dt>For</dt><dd>{{ run.organisation|default:"Only you" }}</dd>
   <dt>Started by</dt><dd>{{ run.owner|person }}, {{ run.created_at|datetime_words }}</dd>
+  {% if purpose_words %}<dt>Run purpose</dt><dd><a href="{% url 'calculations:purpose' run.purpose_version.purpose.key %}">{{ purpose_words }}</a>{% if purpose_changed %}<br><span class="small">Changed: {{ purpose_changed }}</span>{% endif %}</dd>{% endif %}
   <dt>Engine</dt><dd>{% if run.calculation == "recet" or not run.calculation %}ReCET {{ run.engine_release }}{% else %}{{ calculation }} on ReCET {{ run.engine_release }}{% endif %}{% if engine.image %} <span class="small muted">({{ engine.image }})</span>{% endif %}</dd>
   <dt>ACC</dt><dd>{{ run.acc_version }} ACC</dd>
   <dt>Measures</dt><dd>{{ run.measure_count|default_if_none:"" }}</dd>

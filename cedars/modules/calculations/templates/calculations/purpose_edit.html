@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% block title %}{% if purpose %}Change {{ purpose.name }}{% else %}Add a run purpose{% endif %}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'core:reference' %}">Reference data</a></li><li><a href="{% url 'calculations:purposes' %}">Run purposes</a></li>{% if purpose %}<li><a href="{% url 'calculations:purpose' purpose.key %}">{{ purpose.name }}</a></li>{% endif %}</ol></nav>
+<div class="page-title"><h1>{% if purpose %}Change {{ purpose.name }}{% else %}Add a run purpose{% endif %}</h1>{% page_help "calculations/purpose_edit" %}</div>
+<p class="wide-text">{% if purpose %}A change to the settings makes version {{ purpose.current.number|add:1 }}; runs already made keep the version they used.
+The details (name, description, order and dates) change in place.{% else %}The purpose starts at version 1.{% endif %} Every change is kept in the audit trail with its reason.</p>
+<form method="post" class="stack wide-form" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <fieldset id="purpose-details"><legend>The purpose</legend>
+    <div class="field-grid">{% for f in form.detail_fields %}{{ f.as_field_group }}{% endfor %}</div>
+  </fieldset>
+  <fieldset id="purpose-settings"><legend>What a run of it takes</legend>
+    <p class="small">ReCET's own calculation, with the earliest claim year in the job as the First Year.</p>
+    <div class="field-grid">{% for f in form.setting_fields %}{{ f.as_field_group }}{% endfor %}</div>
+  </fieldset>
+  {{ form.reason.as_field_group }}
+  <div class="actions"><button type="submit" class="primary">{% if purpose %}Save the change{% else %}Add the purpose{% endif %}</button>
+    <a href="{% if purpose %}{% url 'calculations:purpose' purpose.key %}{% else %}{% url 'calculations:purposes' %}{% endif %}">Cancel</a></div>
+</form>
+{% endblock %}

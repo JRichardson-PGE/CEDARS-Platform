@@ -91,6 +91,7 @@ HELP_KEYS = {
     "dictionary:index": ("dictionary/index", "fields data dictionary"),
     "refdata:index": ("refdata/index", "acc avoided costs data packs reference data"),
     "refdata:cost_tests": ("refdata/cost_tests", "cost tests trc pac builder yaml"),
+    "calculations:purposes": ("calculations/purposes", "run purpose claims budget filing preset acc market effects"),
     "administration:allocations": ("administration/allocations", "statewide sw"),
     "rules:index": ("rules/index", "validation"),
     "dictionary:lists": ("dictionary/lists", "codes value lists"),

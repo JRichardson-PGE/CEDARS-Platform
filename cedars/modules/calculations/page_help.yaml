@@ -535,3 +535,63 @@ calculations/template:
       title: Add columns
       text: Every column a run can write, by group. Tick them to add them to the list.
       optional: true
+
+calculations/purposes:
+  title: Run purposes
+  guide:
+    - A run purpose is a standard run, such as one year's claims or a budget filing. It sets the engine release, the ACC, market effects,
+      what the run is priced for, the CEDARS filing checks, the cost-test set, the societal test and whether statewide programs are
+      allocated to the IOUs. Every purpose uses the earliest claim year in the job as its First Year.
+    - A run that changes any of its purpose's settings is Custom, and its page names the settings it changed.
+    - CPUC system administrators keep this list. A change to a purpose's settings is a new version with a reason; a run records the
+      version it used, so an older run still says exactly what it was priced with.
+  how:
+    - Select a purpose's name to see its settings and every earlier version.
+    - CPUC system administrators add a purpose with Add a purpose, and change one from its own page.
+  see: calculations
+  tour:
+    - target: main table.list
+      title: The purposes
+      text: Each purpose with its current version's ACC, market effects, filing checks and statewide allocation, whether it is offered
+        now, and how many runs used it.
+    - target: "#add-purpose"
+      title: Add a purpose
+      text: For CPUC system administrators, a new purpose starts at version 1.
+      optional: true
+
+calculations/purpose:
+  title: A run purpose
+  guide:
+    - One run purpose, the dates it is offered for new runs, and every version of its settings, the newest first. A version never
+      changes; a run records the version it used.
+  how:
+    - CPUC system administrators change the purpose with Change. A change to its settings makes a new version; its name, description,
+      order and dates change in place. Both are kept in the audit trail with the reason.
+  see: calculations
+  tour:
+    - target: "#purpose-facts"
+      title: The purpose
+      text: Its kind, the short name the API and job files use for it, and whether new runs are offered it.
+    - target: "#versions-h"
+      title: Versions
+      text: Each version's settings, when and why it was made, and how many runs used it.
+
+calculations/purpose_edit:
+  title: Add or change a run purpose
+  guide:
+    - For CPUC system administrators. A run purpose's details (its name, kind, description, its order on New run's list and the dates it
+      is offered) and the settings a run of it takes.
+    - A claims purpose takes the claims filing checks or none, and a budget filing purpose the budget filing checks or none. A claims or
+      budget filing purpose takes a published cost-test set, or the set in force.
+    - A change to the settings makes a new version of the purpose; runs already made keep the version they used.
+  how:
+    - Say why in the last box; it is kept in the audit trail with the change.
+    - Leave Engine release at the default release to follow the default as it moves to new releases.
+  see: administering
+  tour:
+    - target: "#purpose-details"
+      title: The purpose
+      text: Its name, kind, description, order on the list and the dates New run offers it.
+    - target: "#purpose-settings"
+      title: What a run of it takes
+      text: The engine release, ACC, market effects, filing checks, cost-test set and statewide allocation.

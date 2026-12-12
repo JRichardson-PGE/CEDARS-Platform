@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import draft_views, template_views, views
+from . import draft_views, purpose_views, template_views, views
 
 app_name = "calculations"
 urlpatterns = [
@@ -38,4 +38,8 @@ urlpatterns = [
     path("result-views/<int:pk>/delete", views.result_view_delete, name="result_view_delete"),
     path("engines/", views.engines, name="engines"),
     path("engines/<int:pk>/", views.engine_release, name="engine_release"),
+    path("purposes/", purpose_views.purposes_list, name="purposes"),
+    path("purposes/new/", purpose_views.purpose_edit, name="purpose_new"),
+    path("purposes/<slug:key>/", purpose_views.purpose, name="purpose"),
+    path("purposes/<slug:key>/change/", purpose_views.purpose_edit, name="purpose_change"),
 ]
