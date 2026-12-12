@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}
+{% block title %}Run purposes{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'core:reference' %}">Reference data</a></li></ol></nav>
+{% section_nav "reference" %}
+<div class="page-title"><h1>Run purposes</h1>{% page_help "calculations/purposes" %}</div>
+<div class="wide-text">
+<p>A run purpose is a standard run: 2026 Claims, or a budget filing. Starting a run, you choose the purpose and the job file, and the
+purpose sets the engine release, ACC, market effects, filing checks, cost-test set and statewide allocation. Change any of them and the
+run is Custom, and says which settings it changed. Every purpose uses the earliest claim year in the job as its First Year.</p>
+<p>CPUC system administrators keep this list. A change to a purpose's settings is a new version, with its reason; each run records the
+version it used.</p>
+</div>
+<div class="hscroll" tabindex="0" role="region" aria-label="Run purposes">
+<table class="list">
+  <caption class="sr-only">Run purposes and the settings of each one's current version</caption>
+  <thead><tr><th scope="col">Purpose</th><th scope="col">Kind</th><th scope="col">Version</th><th scope="col">ACC</th><th scope="col">Market effects</th><th scope="col">Filing checks</th><th scope="col">Statewide programs</th><th scope="col">Offered</th><th scope="col">Runs</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <th scope="row"><a href="{% url 'calculations:purpose' r.purpose.key %}">{{ r.purpose.name }}</a>{% if r.purpose.description %}<br><span class="small muted">{{ r.purpose.description }}</span>{% endif %}</th>
+    <td>{{ r.purpose.get_kind_display }}</td>
+    <td>{% if r.version %}{{ r.version.number }}{% endif %}</td>
+    <td>{{ r.acc }}</td>
+    <td>{{ r.market_effects }}</td>
+    <td>{{ r.checks }}</td>
+    <td>{{ r.statewide }}</td>
+    <td>{{ r.status }}</td>
+    <td>{{ r.runs }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="9">No run purposes yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if manager %}<p><a class="button" href="{% url 'calculations:purpose_new' %}" id="add-purpose">Add a purpose</a></p>{% endif %}
+{% endblock %}

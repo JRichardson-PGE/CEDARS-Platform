@@ -37,7 +37,7 @@ from cedars.services.registry.models import AllocationVersion
 from cedars.services.releases import limits
 from cedars.services.submissions.service import PricingUnavailable
 
-from . import jobfiles, jobspec
+from . import jobfiles, jobspec, purposes
 from .models import EngineRelease, Run
 
 RECET = "recet"
@@ -356,6 +356,9 @@ class RunRequest:
     # takes a published set. Sent as inputs.cost_tests with its SHA-256, which the receipt must repeat.
     cost_tests_file: object = None
     cost_test_build: object = None  # the set builder's working copy the file was written from (refdata CostTestBuild), recorded
+    # the run purpose version the settings came from (purposes.resolve), and the purpose's settings the run changed: any makes it Custom
+    purpose_version: object = None
+    purpose_changes: tuple[str, ...] = ()
 
 
 def run_name(job_name: str, acc_version: str) -> str:
@@ -659,6 +662,8 @@ def create_run(
         lane=Run.Lane.SMALL if info.records <= small_run_records() else Run.Lane.LARGE,
         submission_version=submission_version,
         backend=backend or dispatch.backend_for(info.records, req.release.release),
+        purpose_version=req.purpose_version,
+        purpose_changes=list(req.purpose_changes or ()),
     )
     run.storage_prefix = f"runs/{run.id}/"
     uploads, results = storage.store("uploads"), storage.store("results")
@@ -772,6 +777,8 @@ def create_run(
             run.spec["context"]["cost_tests"]["build"] = req.cost_test_build.pk
     if notes:  # echoed into the receipt with the rest of the context, and shown on the run page
         run.spec["context"]["notes"] = notes
+    if req.purpose_version is not None:
+        run.spec["context"]["run_purpose"] = purposes.record(req.purpose_version, run.purpose_changes)
     run.save()
     results.put_bytes(run.storage_prefix + "job.json", json.dumps(run.spec, indent=2).encode())
     audit.record(
@@ -788,6 +795,7 @@ def create_run(
             "allocation_version": str(run.allocation_version) if run.allocation_version else None,
             "programs": programs_label(run),
             "packs": {k: f"{v['label']} {v['version']}".strip() for k, v in pinned.items()},
+            "run_purpose": purposes.record(req.purpose_version, run.purpose_changes),
         },
         actor=actor,
     )

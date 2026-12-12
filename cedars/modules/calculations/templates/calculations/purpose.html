@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block title %}{{ purpose.name }}{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'core:reference' %}">Reference data</a></li><li><a href="{% url 'calculations:purposes' %}">Run purposes</a></li></ol></nav>
+<div class="page-title"><h1>{{ purpose.name }}</h1>{% page_help "calculations/purpose" %}</div>
+{% if purpose.description %}<p class="wide-text">{{ purpose.description }}</p>{% endif %}
+<dl class="facts" id="purpose-facts">
+  <dt>Kind</dt><dd>{{ purpose.get_kind_display }}</dd>
+  <dt>Short name</dt><dd><code>{{ purpose.key }}</code> <span class="small muted">(the API's and job files' name for it)</span></dd>
+  <dt>On New run</dt><dd>{{ status }}</dd>
+</dl>
+{% if manager %}<p><a class="button" href="{% url 'calculations:purpose_change' purpose.key %}">Change<span class="sr-only"> {{ purpose.name }}</span></a></p>{% endif %}
+<h2 id="versions-h">Versions</h2>
+<p class="small">The newest first. A version's settings never change; a run records the version it used.</p>
+{% for v in versions %}
+<section class="card" aria-labelledby="v{{ v.version.number }}-h">
+  <h3 id="v{{ v.version.number }}-h">Version {{ v.version.number }}{% if forloop.first %} (current){% endif %}</h3>
+  <p class="small">{{ v.version.created_at|date_words }}{% if v.version.created_by %}, {{ v.version.created_by|person }}{% endif %}{% if v.version.reason %}: {{ v.version.reason }}{% endif %}. {{ v.runs }} run{{ v.runs|pluralize }}.</p>
+  <dl class="facts">{% for label, value in v.settings %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+</section>
+{% endfor %}
+{% endblock %}

@@ -335,9 +335,9 @@ def test_section_pages_keep_their_breadcrumb(signed_in, cpuc_admin, path, crumb)
 
 def test_reference_data_has_a_sub_navigation(signed_in, pge_admin, client):
     c = signed_in(pge_admin)
-    for path in ("/reference-data/packs/", "/rules/", "/dictionary/lists/", "/allocations/", "/mandates/"):
+    for path in ("/reference-data/packs/", "/rules/", "/dictionary/lists/", "/allocations/", "/mandates/", "/calculations/purposes/"):
         html = c.get(path).content.decode()
         sub = html.split('<nav class="subnav" aria-label="Reference data">', 1)[1].split("</nav>", 1)[0]
-        assert sub.count("<a ") == 6 and f'href="{path}" aria-current="page"' in sub, path
+        assert sub.count("<a ") == 7 and f'href="{path}" aria-current="page"' in sub, path
     client.logout()
     assert 'aria-label="Reference data"' not in client.get("/allocations/").content.decode()  # signed out: no Reference data menu

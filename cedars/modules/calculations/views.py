@@ -20,7 +20,7 @@ from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import cost_tests
 from cedars.services.refdata.models import PackVersion
 
-from . import dispatch, drafts, forms, input_templates, result_views, run_files, service, walkchart
+from . import dispatch, drafts, forms, input_templates, purposes, result_views, run_files, service, walkchart
 from . import results as results_mod
 from . import walkthrough as walk
 from .models import EngineRelease, InputDraft, Run
@@ -364,6 +364,8 @@ def run(request, pk):
             "can_stop": not run.ended and service.can_cancel(request.user, run),
             "calculation": service.calculation_label(run.calculation),
             "settings": settings_view(run.settings),
+            "purpose_words": purposes.words(run),
+            "purpose_changed": purposes.changed_words(run),
             "settings_cost_test_set": (run.settings or {}).get("cost_test_set", ""),
             "programs": service.programs_label(run),
             # the reference data packs pinned, less the cost-test set, which has its own row (UAT 2, U10)

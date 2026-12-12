@@ -450,6 +450,7 @@ def _scene(cpuc_admin, cpuc, pge, pge_admin, make_user):
         "own_run": own,
         "engine_release": release.pk,
         "result_view": _result_view(analyst),
+        "run_purpose": _run_purpose(cpuc_admin),
         "draft": draft,
         "rules": rules,
         "rules_draft": rules_draft,
@@ -1622,6 +1623,16 @@ def _session_cookie(user, method, site):
     s["account_authentication_methods_user"] = str(user.pk)
     s.create()
     return {"name": settings.SESSION_COOKIE_NAME, "value": s.session_key, "url": site.url}
+
+
+def _run_purpose(cpuc_admin):
+    """A run purpose of the scene's own (the starting purposes are data a flushed test database no longer holds)."""
+    from cedars.modules.calculations import purposes
+
+    p = purposes.add_purpose(
+        cpuc_admin, key="scene-claims", name="Scene claims", kind="claims", settings={"acc_version": "2024"}, reason="for the pages"
+    )
+    return p.key
 
 
 def _result_view(analyst):

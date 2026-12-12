@@ -114,6 +114,17 @@ class Run(models.Model):
     submission_version = models.ForeignKey(
         "submissions.SubmissionVersion", null=True, blank=True, on_delete=models.PROTECT, related_name="calculation_runs"
     )
+    purpose_version = models.ForeignKey(
+        "RunPurposeVersion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="runs",
+        help_text="The run purpose (and its version) the run started from; none for a run that named none",
+    )
+    purpose_changes = models.JSONField(
+        default=list, blank=True, help_text="The purpose's settings the run changed (its keys): any makes the run Custom"
+    )
 
     backend = models.CharField(max_length=10, default="local")
     backend_job_id = models.CharField(max_length=200, blank=True)
@@ -152,6 +163,58 @@ class Run(models.Model):
         if self.started_at and self.finished_at:
             return (self.finished_at - self.started_at).total_seconds()
         return None
+
+
+class RunPurpose(models.Model):
+    """A run purpose (2026 Claims, the 2028-2035 application ...): the settings a standard run takes, kept by CPUC system
+    administrators on Reference data, so a person picks the purpose and the job file and the purpose fills in the engine release, ACC,
+    market effects, filing checks and the rest. Its settings are versioned (RunPurposeVersion): a change is a new version with a reason,
+    and each run records the version it used. Its name, description, order and the dates it is offered are not settings and change in
+    place (audited)."""
+
+    class Kind(models.TextChoices):
+        CLAIMS = "claims", "Claims"
+        BUDGET_FILING = "budget_filing", "Budget filing"
+        ANALYSIS = "analysis", "Analysis"
+
+    key = models.SlugField(max_length=60, unique=True, help_text="Its short name in the API and job files, e.g. 2026-claims; never changes")
+    name = models.CharField(max_length=120, unique=True)
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    description = models.TextField(blank=True, max_length=1000, help_text="One or two sentences shown under the list on New run")
+    position = models.PositiveSmallIntegerField(default=100, help_text="Order on New run's list, smallest first")
+    offered_from = models.DateField(null=True, blank=True, help_text="Offered on New run from this day; blank: from now")
+    offered_until = models.DateField(null=True, blank=True, help_text="Offered through this day; blank: until changed")
+    created_by = models.ForeignKey(conf.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def current(self) -> "RunPurposeVersion | None":
+        return self.versions.order_by("-number").first()
+
+
+class RunPurposeVersion(models.Model):
+    """One version of a run purpose's settings, never changed once made: {setting: value} for the settings a purpose sets
+    (calculations.purposes.FIELDS), the reason it was made and by whom."""
+
+    purpose = models.ForeignKey(RunPurpose, on_delete=models.PROTECT, related_name="versions")
+    number = models.PositiveIntegerField()
+    settings = models.JSONField(default=dict)
+    reason = models.CharField(max_length=500, blank=True)
+    created_by = models.ForeignKey(conf.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["purpose", "-number"]
+        constraints = [models.UniqueConstraint(fields=["purpose", "number"], name="calculations_one_purpose_version_number")]
+
+    def __str__(self):
+        return f"{self.purpose.name} v{self.number}"
 
 
 class OutputTemplate(models.Model):

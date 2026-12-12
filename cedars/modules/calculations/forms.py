@@ -9,7 +9,7 @@ from cedars.services.refdata.models import CostTestBuild, PackVersion
 from cedars.services.registry.models import AllocationVersion
 
 from . import output_templates, service
-from .models import EngineRelease, OutputTemplate
+from .models import EngineRelease, OutputTemplate, RunPurpose
 
 ACC_PURPOSES = [
     ("", "Any filing"),
@@ -554,3 +554,111 @@ class EngineReleaseForm(EngineReleaseChangeForm):
         if not number:
             raise forms.ValidationError(f"Name the release by its version number, e.g. 0.1.90 (got {self.cleaned_data['release']!r}).")
         return number
+
+
+class RunPurposeForm(forms.Form):
+    """A run purpose: its details (name, kind, description, order, the dates it is offered) and the settings a run of it takes. A change
+    to the settings is a new version; the reason is kept in the audit trail. `key` only when it is added (it never changes)."""
+
+    key = forms.SlugField(
+        label="Short name",
+        max_length=60,
+        help_text="Used by the API and job files, e.g. 2026-claims: lower-case letters, digits and dashes. It never changes.",
+    )
+    name = forms.CharField(label="Name", max_length=120, help_text="As New run lists it, e.g. 2026 Claims")
+    kind = forms.ChoiceField(label="Kind", choices=RunPurpose.Kind.choices)
+    description = forms.CharField(label="Description (optional)", required=False, max_length=1000, widget=forms.Textarea(attrs={"rows": 2}))
+    position = forms.IntegerField(label="Order on the list", min_value=0, max_value=32767, initial=100, help_text="Smallest first")
+    offered_from = forms.DateField(label="Offered from (optional)", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    offered_until = forms.DateField(label="Offered through (optional)", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    release = forms.ChoiceField(label="Engine release", required=False)
+    acc_version = forms.ChoiceField(label="ACC")
+    market_effects = forms.TypedChoiceField(label="Market effects", choices=MARKET_EFFECTS, coerce=float, initial="0")
+    acc_purpose = forms.ChoiceField(label="Priced for", required=False, choices=ACC_PURPOSES)
+    filing_validation = forms.ChoiceField(label="CEDARS filing checks", required=False, choices=list(service.FILING_CHECKS.items()))
+    filing_year = forms.IntegerField(
+        label="Filing year (optional)",
+        required=False,
+        min_value=2000,
+        max_value=2100,
+        help_text="For the rules that name a filing's year; blank: each record's claim year",
+    )
+    cost_test_set = forms.ModelChoiceField(
+        label="Cost-test set",
+        required=False,
+        queryset=PackVersion.objects.filter(kind=PackVersion.Kind.COST_TESTS).exclude(status=PackVersion.Status.WITHDRAWN),
+        empty_label="The set in force for the job's first program year",
+    )
+    include_societal = forms.BooleanField(label="Societal cost test (SCB and SCH)", required=False, initial=True)
+    allocate_statewide = forms.BooleanField(label="Allocate statewide programs to the IOUs", required=False)
+    allocation_version = forms.ModelChoiceField(
+        label="Allocation version",
+        required=False,
+        queryset=AllocationVersion.objects.filter(status=AllocationVersion.Status.CONFIRMED),
+        empty_label="The most recent for the job's program year",
+    )
+    reason = forms.CharField(label="Why", max_length=500, help_text="Kept in the audit trail with the change")
+
+    DETAILS = ("key", "name", "kind", "description", "position", "offered_from", "offered_until")
+
+    def __init__(self, *args, adding=True, releases=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        if not adding:
+            del self.fields["key"]
+            self.fields["reason"].help_text = "Kept in the audit trail. A change to the settings makes a new version of the purpose."
+        self.fields["release"].choices = [("", "The default release")] + [(r.release, f"ReCET {r.release}") for r in releases]
+        accs = sorted({a for r in releases for a in service.accs_for(r, service.RECET)}, reverse=True)
+        self.fields["acc_version"].choices = [(a, f"{a} ACC") for a in accs]
+        self.fields["acc_purpose"].choices = service.acc_purposes()
+
+    @property
+    def detail_fields(self):
+        return [self[n] for n in self.DETAILS if n in self.fields]
+
+    @property
+    def setting_fields(self):
+        return [self[n] for n in self.fields if n not in self.DETAILS and n != "reason"]
+
+    def settings(self) -> dict:
+        d = self.cleaned_data
+        return {
+            "release": d.get("release") or "",
+            "acc_version": d["acc_version"],
+            "market_effects": d.get("market_effects") or 0.0,
+            "acc_purpose": d.get("acc_purpose") or "",
+            "filing_validation": d.get("filing_validation") or "",
+            "filing_year": d.get("filing_year"),
+            "cost_test_set": d["cost_test_set"].pk if d.get("cost_test_set") else None,
+            "include_societal": bool(d.get("include_societal")),
+            "allocate_statewide": bool(d.get("allocate_statewide")),
+            "allocation_version": d["allocation_version"].pk if d.get("allocation_version") else None,
+        }
+
+    def details(self) -> dict:
+        d = self.cleaned_data
+        return {n: d.get(n) for n in self.DETAILS if n in self.fields and n != "key"}
+
+
+def purpose_initial(p) -> dict:
+    """A purpose's form as it stands: its details and its current version's settings."""
+    from . import purposes
+
+    st = purposes.full(p.current.settings if p.current else {})
+    return {
+        "name": p.name,
+        "kind": p.kind,
+        "description": p.description,
+        "position": p.position,
+        "offered_from": p.offered_from,
+        "offered_until": p.offered_until,
+        "release": st["release"],
+        "acc_version": st["acc_version"],
+        "market_effects": "0.05" if st["market_effects"] else "0",
+        "acc_purpose": st["acc_purpose"],
+        "filing_validation": st["filing_validation"],
+        "filing_year": st["filing_year"],
+        "cost_test_set": st["cost_test_set"],
+        "include_societal": st["include_societal"],
+        "allocate_statewide": st["allocate_statewide"],
+        "allocation_version": st["allocation_version"],
+    }

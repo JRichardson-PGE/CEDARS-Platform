@@ -399,6 +399,13 @@ MENUS = (
             about="The cost tests a run prices, as published sets; build your own for a run of your own.",
         ),
         Item(
+            "Run purposes",
+            "calculations:purposes",
+            USER,
+            pages=("calculations:purpose*",),
+            about="The standard runs (each year's claims, each budget filing) and the ACC, market effects and checks each one sets.",
+        ),
+        Item(
             "Statewide allocation factors",
             "administration:allocations",
             MEMBER,
@@ -428,8 +435,8 @@ MENUS = (
         ),
         landing="core:reference",
         short="Reference",
-        about="What runs and filings are priced and checked against: avoided costs and the other data packs, cost-test sets, allocation "
-        "factors, validation rules and value lists.",
+        about="What runs and filings are priced and checked against: avoided costs and the other data packs, cost-test sets, run "
+        "purposes, allocation factors, validation rules and value lists.",
     ),
     Menu(
         "admin",

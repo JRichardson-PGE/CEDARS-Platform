@@ -314,7 +314,7 @@ The apps, in `INSTALLED_APPS` order:
 | Module | `cedars.modules.administration` | Account, organizations (each with Members, Access requests, Recertification, API tokens and Details pages), members and grants, access requests, recertification, stewardship, role templates, audit log, health, section landing pages (no models of its own) |
 | Module | `cedars.modules.impact_profiles` | eTRM sync, load-shape uploads and their checks, generated and custom impact profiles, the profile library |
 | Module | `cedars.modules.monthly` | Monthly reports and the 13th-month report |
-| Module | `cedars.modules.calculations` | Engine releases, runs, dispatch, results, Compare, Edit inputs, output templates, the job API |
+| Module | `cedars.modules.calculations` | Engine releases, run purposes, runs, dispatch, results, Compare, Edit inputs, output templates, the job API |
 | Module | `cedars.modules.programs` | The program catalog and program pages, change forms, the program fields guide (models in the registry) |
 | Module | `cedars.modules.budgets` | Budget filings, fund shifts, the operating budget, change letters |
 | Module | `cedars.modules.claims` | Claim years, quarterly and statewide claims, links between claims, true-ups, PII uploads, restatements, the claims API |
@@ -911,6 +911,8 @@ erDiagram
   User ||--o{ InputDraft : owns
   User ||--o{ OutputTemplate : owns
   User ||--o{ ResultView : owns
+  RunPurpose ||--|{ RunPurposeVersion : "settings, versioned"
+  RunPurposeVersion |o--o{ Run : "started from"
   PackVersion ||--o{ TieOut : "checked by"
   PackVersion ||--o{ EtrmPermutation : "eTRM pack rows"
   PackVersion ||--o{ EtrmPackage : "eTRM pack summary"
@@ -943,6 +945,18 @@ erDiagram
     json receipt
     string status
   }
+  RunPurpose {
+    string key UK "e.g. 2026-claims"
+    string name
+    string kind "claims, budget_filing, analysis"
+    date offered_from
+    date offered_until
+  }
+  RunPurposeVersion {
+    int number "1, 2 ... per purpose"
+    json settings "release, ACC, market effects, checks ..."
+    string reason
+  }
   Worker {
     string name UK "host:pid"
     string release
@@ -960,7 +974,12 @@ erDiagram
 ```
 
 A run names its engine release by value (`Run.engine_release`), so it keeps naming the release it ran on whatever later happens to
-the `EngineRelease` row. `TieOutRequirement` says which tie-outs each pack kind needs before it can be published: CPUC system
+the `EngineRelease` row. A run purpose (`RunPurpose`, Reference data, Run purposes, `calculations/purposes.py`) is a standard run (each
+year's claims, each budget filing) kept by CPUC system administrators: its settings (`calculations.purposes.FIELDS`: release, ACC, market
+effects, priced for, filing checks, cost-test set, societal test, statewide allocation; always ReCET's own calculation on the earliest
+claim year in the job) are a `RunPurposeVersion`, never edited, a change being a new version with a reason. A run that names a purpose
+(`run_purpose` on the API) takes its settings for whatever it leaves out, records the version (`Run.purpose_version`) and the purpose
+settings it changed (`Run.purpose_changes`; any makes it Custom), in its job spec's context (`run_purpose`) and its audit event too. `TieOutRequirement` says which tie-outs each pack kind needs before it can be published: CPUC system
 administrators add and retire them on the Pack acceptance checks page (`/reference-data/packs/checks/`), never edit one, and a pack
 keeps the checks it was published under (`PackVersion.checks_at_publication`). A check's result is recorded from its JSON report on the
 pack's page (`refdata.service.record_report`: `passed` or `status`, a SHA-256 that must name one of the pack's files) or by the
@@ -1173,7 +1192,7 @@ erDiagram
 | accessibility | `CheckSettings`, `FileCheck` |
 | impact_profiles | `Shape`, `EtrmSyncRun`, `MeasurePackage`, `PackageVersion`, `Permutation`, `ExcludedPackage`, `LoadShapeUpload`, `UploadFinding`, `LoadShape`, `LoadShapeVersion`, `ImpactProfile`, `ProfileVersion`, `ProfileZone`, `ProfileMapping`, `ProcessingJob`, `LibraryExport`, `LibrarySettings` |
 | monthly | `YearSetup`, `ReportLine`, `MonthlyResult`, `ChangeLetter` |
-| calculations | `EngineRelease`, `InputDraft`, `Run`, `OutputTemplate`, `OutputTemplateDefault`, `ResultView`, `Worker` |
+| calculations | `EngineRelease`, `InputDraft`, `Run`, `RunPurpose`, `RunPurposeVersion`, `OutputTemplate`, `OutputTemplateDefault`, `ResultView`, `Worker` |
 | budgets | `FilingSetup`, `BudgetLine`, `BudgetResult`, `FundShift`, `FundShiftLine`, `FundShiftAcknowledgement`, `ChangeLetter` |
 | claims | `ClaimYear`, `ClaimProgramLine`, `ClaimResult`, `ChangeLetter`, `ClaimRecord`, `Restatement`, `RestatementLine`, `LegacyReproduction`, `StatewideHoldRelease` |
 | documents | `AttributeList`, `AttributeOption`, `Document`, `DocumentVersion`, `CommentPeriod`, `ResponseRequest`, `Comment`, `CommentResponse`, `DocumentFile`, `WorkOrder`, `LegacyLink`, `Task`, `Study`, `StudyProgram`, `FileText`, `DocumentSubscription`, `KeyDate` |
@@ -3251,6 +3270,10 @@ summarize. A pull request that builds part of a service or module updates its su
     default's calculations filled in and optionally retiring the old default in the same step, so each run keeps naming the release it
     ran on (`Run.engine_release`). Change edits a release's calculations, ACCs, image and job definition with a reason, never its number;
     the Calculations box takes the codes `recet` / `cet-25.1` or the names the table shows.
+  - Run purposes as data (Reference data, Run purposes, `purposes.py`): CPUC system administrators add and change the standard runs
+    (2025-2027 Claims, the 2028-2035 application, the September 2027 true-up advice letter to start, migration 0010), each change to a
+    purpose's settings a new `RunPurposeVersion` with a reason and an audit event. The API's `run_purpose` fills in what a call leaves out;
+    a run records the version and the settings it changed, and its page says "Custom (from ...)" when it changed any.
   - Run records (organization or own, settings, inputs by key and SHA-256, input hash, lane, job spec, progress, receipt). The job is a
     .zip of Measure.csv and ProgramCost.csv or ReCET's job workbook, told apart by its contents and handed to the worker as its `job_zip`
     or `workbook` input, a CET replica refusing a workbook's RunParameters, SWAllocation, GasProfiles and Profiles8760 sheets

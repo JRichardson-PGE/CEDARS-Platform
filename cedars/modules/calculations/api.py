@@ -19,7 +19,7 @@ from cedars.services.accounts import permissions as perms
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.registry.models import AllocationVersion
 
-from . import jobspec, output_templates, service
+from . import jobspec, output_templates, purposes, service
 from .models import EngineRelease, Run
 from .views import status_view
 
@@ -88,6 +88,7 @@ def run_json(request, run: Run, detail: bool = True) -> dict:
     out.update(
         {
             "settings": run.settings,
+            "run_purpose": purposes.record(run.purpose_version, run.purpose_changes),
             "output_format": run.output_format,
             "allocation_version": str(run.allocation_version) if run.allocation_version else None,
             "cost_tests": run.cost_tests or None,
@@ -172,7 +173,13 @@ class NewRun(serializers.Serializer):
     personal = serializers.BooleanField(default=False, help_text="The caller's own run, not the organization's")
     release = serializers.CharField(required=False, help_text="A ReCET release from /engines; the default release when left out")
     calculation = serializers.CharField(default=service.RECET, help_text="recet, or a CET replica such as cet-25.1")
-    acc_version = serializers.CharField(help_text="The ACC by year, e.g. 2024")
+    run_purpose = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="A run purpose's short name from /calculations/purposes, e.g. 2026-claims: it sets the release, ACC, market effects, "
+        "filing checks, cost-test set and statewide allocation the call leaves out; a field the call sends wins, and makes the run Custom",
+    )
+    acc_version = serializers.CharField(required=False, help_text="The ACC by year, e.g. 2024; required unless run_purpose sets it")
     output_format = serializers.ChoiceField(choices=list(service.OUTPUT_FORMATS), default="csv.zip")
     acc_purpose = serializers.CharField(required=False, allow_blank=True)
     allocate_statewide = serializers.BooleanField(default=False)
@@ -279,23 +286,66 @@ def _template_settings(data: dict, user) -> dict:
     return {}
 
 
-def _request(data: dict, user) -> service.RunRequest:
+# The calls' fields a run purpose sets (calculations.purposes.FIELDS), each named as the call names it
+PURPOSE_FIELDS = (
+    "release",
+    "calculation",
+    "acc_version",
+    "market_effects",
+    "base_year",
+    "acc_purpose",
+    "filing_validation",
+    "filing_year",
+    "include_societal",
+    "allocate_statewide",
+    "allocation_version",
+)
+
+
+def _purpose(data: dict, sent: set):
+    """The run purpose a call names (run_purpose), the purpose settings it fills in, and the ones the call changed. A field the call
+    sends is the call's; one it leaves out is the purpose's."""
+    key = (data.get("run_purpose") or "").strip()
+    if not key:
+        return None, {}, []
+    p = next((p for p in purposes.offered() if p.key == key), None)
+    if p is None or p.current is None:
+        raise AccessDenied(f"No run purpose {key} is offered now; /calculations/purposes lists them.")
+    v = p.current
+    chosen = {k: data.get(k) for k in PURPOSE_FIELDS if k in sent}
+    if "market_effects" in chosen:
+        chosen["market_effects"] = float(chosen["market_effects"] or 0)
+    values, changed = purposes.resolve(v, chosen)
+    pack = values["cost_test_set"]
+    if "cost_test_set" in sent:
+        label = (data.get("cost_test_set") or "").strip()
+        if label != (pack.label if pack else ""):
+            changed = [*changed, "cost_test_set"]
+        values["cost_test_set"] = None
+    return v, values, changed
+
+
+def _request(data: dict, user, sent: set | None = None) -> service.RunRequest:
+    version, purpose, changed = _purpose(data, sent if sent is not None else set(data))
     allocation = None
     if data.get("allocation_version") is not None:
         allocation = AllocationVersion.objects.filter(pk=data["allocation_version"]).first()
         if allocation is None:
             raise AccessDenied(f"No allocation version {data['allocation_version']}.")
+    if version is None and not data.get("acc_version"):
+        raise AccessDenied("Name the ACC (acc_version), or a run purpose (run_purpose) that sets it.")
+    pick = purpose.get if version is not None else (lambda k, d=None: d)
     settings = {
-        "acc_purpose": data.get("acc_purpose") or None,
-        "allocate_statewide": data.get("allocate_statewide") or None,
-        "filing_validation": data.get("filing_validation") or None,
-        "filing_year": data.get("filing_year"),
-        "include_societal": data["include_societal"],
+        "acc_purpose": pick("acc_purpose", data.get("acc_purpose")) or None,
+        "allocate_statewide": pick("allocate_statewide", data.get("allocate_statewide")) or None,
+        "filing_validation": pick("filing_validation", data.get("filing_validation")) or None,
+        "filing_year": pick("filing_year", data.get("filing_year")),
+        "include_societal": bool(pick("include_societal", data["include_societal"])),
         "emissions": data["emissions"],
         "preflight_only": data.get("preflight_only") or None,
         "compare_with": (data.get("compare_with") or "").strip() or None,
-        "base_year": data.get("base_year"),
-        "market_effects": data.get("market_effects") or None,
+        "base_year": pick("base_year", data.get("base_year")),
+        "market_effects": pick("market_effects", data.get("market_effects")) or None,
         "components": data.get("components") or None,
         "apply_exclude_from_ce": data.get("apply_exclude_from_ce") or None,
         "portfolio_8760": data.get("portfolio_8760") or None,
@@ -303,17 +353,23 @@ def _request(data: dict, user) -> service.RunRequest:
         "cost_test_set": (data.get("cost_test_set") or "").strip() or None,
         **_template_settings(data, user),
     }
+    release = purpose["release"] if version is not None else _release(data.get("release"))
+    if release is None:
+        raise AccessDenied("No engine release is set up yet.")
     return service.RunRequest(
         name=data.get("name") or "",
-        release=_release(data.get("release")),
-        calculation=data["calculation"],
-        acc_version=data["acc_version"],
+        release=release,
+        calculation=pick("calculation", data["calculation"]),
+        acc_version=str(pick("acc_version", data.get("acc_version"))),
         output_format=data["output_format"],
         settings=settings,
-        allocation_version=allocation,
+        allocation_version=pick("allocation_version", allocation),
         cet_outputs=data.get("cet_outputs"),
+        cost_test_set=purpose.get("cost_test_set") if version is not None else None,
         cost_tests_file=data.get("cost_tests_file"),
         supplied={n: data[n] for n in ("run_parameters", "profiles_8760", "profiles_gas") if data.get(n)},
+        purpose_version=version,
+        purpose_changes=tuple(changed),
     )
 
 
@@ -407,7 +463,7 @@ def _start(request):
     elif not api.allowed(request, "calculations.submit"):
         raise PermissionDenied(f"This call needs the {perms.label('calculations.submit')} permission (calculations.submit) in {org.code}.")
     try:
-        run = service.create_run_from_upload(request.user, org, _request(data, request.user), data["job"])
+        run = service.create_run_from_upload(request.user, org, _request(data, request.user, set(request.data)), data["job"])
     except AccessDenied as e:
         return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
     body = run_json(request, run)
