@@ -204,6 +204,8 @@ NOT_DESCRIBED: dict[str, str] = {
     "claims.StatewideHoldRelease": "a CPUC decision on the filing calendar (on the statewide claims page and in the audit trail)",
     "refdata.CostTestBuild": "a person's working copy of a cost-test set (the set it becomes is a pack, described above)",
     "calculations.OutputTemplateDefault": "a person's own settings",
+    "calculations.RunPurpose": "configuration (the standard runs New run offers; their settings are on Reference data, Run purposes)",
+    "calculations.RunPurposeVersion": "configuration (each version of a run purpose's settings, on its Reference data page)",
     "calculations.ResultView": "a person's own settings (saved Results columns)",
     "calculations.Worker": "machinery (calculation workers)",
     "rules.CheckJob": "machinery (a filing's rules queued for its engine release's worker; the filing records the findings)",
