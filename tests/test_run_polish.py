@@ -80,7 +80,7 @@ def test_new_run_lists_what_each_cost_test_set_prices(signed_in, analyst, releas
     assert 'id="cost-test-sets"' in page and "EE-2026 2026-09-15" in page and "EE-2028 draft-1" in page
     assert '<strong>TRC</strong> <span class="small muted">(TRC test)</span>' in page and "RIM" in page
     assert "2028 on (until a later set starts)" in page
-    assert 'name="cost_tests_file"' in page and "data-upload-progress" in page and "new_run.js" in page
+    assert "CostTests.yaml" in page and 'name="cost_tests_file"' not in page and "data-upload-progress" in page and "new_run.js" in page
 
 
 def test_the_run_page_explains_its_tiles_and_says_when_the_run_is_deleted(

@@ -378,8 +378,12 @@ def _start_rerun(request, form, rerun):
         job = form.cleaned_data.get("job") or stored.get("job_zip") or stored.get("workbook")
         if job is None:
             raise AccessDenied("The run's job file is no longer stored; upload the job file.")
-        req.supplied = {**{n: p for n, p in stored.items() if n in forms.SUPPLIED_FIELDS}, **(req.supplied or {})}
-        if req.cet_outputs is None and "cet_outputs" in stored:
+        own = service.job_file_inputs(form.cleaned_data.get("job"))  # a new job zip's own files win over the run's
+        req.supplied = {
+            **{n: p for n, p in stored.items() if n in forms.SUPPLIED_FIELDS and n not in own},
+            **(req.supplied or {}),
+        }
+        if req.cet_outputs is None and "cet_outputs" in stored and "cet_outputs" not in own:
             req.cet_outputs = stored["cet_outputs"]
         organisation = form.cleaned_data["organisation"]
         if isinstance(job, Path):

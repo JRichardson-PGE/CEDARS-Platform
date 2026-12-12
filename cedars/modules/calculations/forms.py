@@ -4,6 +4,7 @@ from django import forms
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from cedars.core import uploads
+from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import builder
 from cedars.services.refdata.models import CostTestBuild, PackVersion
 from cedars.services.registry.models import AllocationVersion
@@ -35,8 +36,8 @@ def parse_years(text: str) -> list[int]:
     return sorted(set(out))
 
 
-# ReCET's optional input files New run takes as uploads of their own (jobfiles.OPTIONAL). Program metadata and statewide factors are not
-# offered: the program registry and the allocation version are every run's (a job zip's or workbook's own are noted as not used).
+# ReCET's optional input files a rerun may use again (jobfiles.OPTIONAL). New run takes every optional file in the job zip or workbook
+# (Jake, 2026-12-12), not as uploads of their own; the job API still takes them on their own.
 SUPPLIED_FIELDS = ("run_parameters", "profiles_8760", "profiles_gas")
 
 
@@ -126,7 +127,9 @@ class NewRunForm(forms.Form):
     job = forms.FileField(
         label="Job file (.zip or .xlsx)",
         help_text=uploads.limit_text(
-            "Measure.csv and, optionally, ProgramCost.csv, zipped together, as CET takes a job, or ReCET's job workbook", False
+            "Measure.csv and, optionally, ProgramCost.csv and any optional file (Optional input files, in Advanced, lists them), zipped "
+            "together, or ReCET's job workbook",
+            False,
         ),
         validators=[uploads.check_size],
     )
@@ -182,13 +185,6 @@ class NewRunForm(forms.Form):
         empty_label="None",
         help_text="A set you built (or one shared with your organization) on Cost-test sets, for an analysis run only, sent as its file",
     )
-    cost_tests_file = forms.FileField(
-        label="Your own cost-test set (.yaml, optional)",
-        required=False,
-        help_text="A cost-test set file of your own, in ReCET's format, for an analysis run only (not with filing checks, Priced for or a "
-        "registered set above). The run records the file's SHA-256",
-        validators=[uploads.check_size],
-    )
     filing_validation = forms.ChoiceField(label="CEDARS filing checks", required=False, choices=list(service.FILING_CHECKS.items()))
     filing_year = forms.IntegerField(label="Filing year (optional)", required=False, min_value=2000, max_value=2100)
     include_societal = forms.BooleanField(label="Societal cost test (SCB and SCH)", required=False, initial=True)
@@ -215,29 +211,6 @@ class NewRunForm(forms.Form):
         help_text="e.g. 2028-2035, or 2028, 2029; blank is every year the measures cover",
     )
     output_format = forms.ChoiceField(label="Output files", choices=list(service.OUTPUT_FORMATS.items()), initial="csv.zip")
-    cet_outputs = forms.FileField(
-        label="CET outputs to compare with (.csv, optional)",
-        required=False,
-        help_text="A parallel run: CET's outputs CSV for this job, compared measure by measure on CET_ID (ReCET's own calculation only)",
-    )
-    run_parameters = forms.FileField(
-        label="Run parameters (optional)",
-        required=False,
-        help_text="Discount rates, base year and gas CO2 for the PAs it lists (.csv, .parquet or .xlsx; ReCET's own calculation)",
-        validators=[uploads.check_size],
-    )
-    profiles_8760 = forms.FileField(
-        label="8,760 electric profiles (optional)",
-        required=False,
-        help_text="Hourly profiles the measures name, in ReCET's long format (.csv, .parquet or .xlsx; ReCET's own calculation)",
-        validators=[uploads.check_size],
-    )
-    profiles_gas = forms.FileField(
-        label="Gas monthly profiles (optional)",
-        required=False,
-        help_text="Monthly gas profiles the measures name (.csv, .parquet or .xlsx; ReCET's own calculation)",
-        validators=[uploads.check_size],
-    )
     output_template = forms.ModelChoiceField(
         label="Output template",
         required=False,
@@ -369,37 +342,100 @@ class NewRunForm(forms.Form):
         return {"title": title, "rows": rows, "changed": labels, "custom": p is None or bool(changed)}
 
     def cost_test_build_or_file(self) -> bool:
-        return bool(self.is_bound and (self.data.get("cost_test_build") or (self.files or {}).get("cost_tests_file")))
+        return bool(self.is_bound and self.data.get("cost_test_build"))
 
-    def _apply_purpose(self, data: dict) -> None:
-        """Fill in the purpose's settings for the fields the person did not change, and note those changed. Changed means the page
-        sent another value than it was filled in with (`purpose_shown`, the purpose whose settings the page showed: without scripts a
-        new choice of purpose does not refill the fields, so a value left as it was filled in is never taken for a change)."""
+    def _apply_purpose(self, data: dict, options: dict | None = None) -> None:
+        """Fill in the settings the person did not change: from the job's RunOptions where it sets them, else from the purpose; and note
+        the purpose's settings the run changes (Jake, 2026-12-12: a setting changed on the page wins over RunOptions, which wins over
+        the purpose). Changed on the page means the page sent another value than it was filled in with (`purpose_shown`, the purpose
+        whose settings the page showed: without scripts a new choice of purpose does not refill the fields, so a value left as it was
+        filled in is never taken for a change)."""
+        options = options or {}
         key = data.get("purpose") or CUSTOM
         p = self.purposes.get(key)
-        if p is None:
-            return
         shown_key = self.data.get("purpose_shown", key)
         shown = self.purpose_values(shown_key if shown_key in self.purposes or shown_key == CUSTOM else key)
-        mine = purpose_form_values(p.current, self.default_release)
-        chosen = [f for f in PURPOSE_FORM_FIELDS if self._field_text(f) != _text(shown.get(f))]
-        for f in PURPOSE_FORM_FIELDS:
-            if f in chosen:
-                continue
-            v = mine[f]
-            if f == "market_effects":
-                v = float(v)
-            elif f in ("base_year", "filing_year"):
-                v = int(v) if v else None
-            elif f == "cost_test_set":
-                v = PackVersion.objects.filter(pk=v).first() if v else None
-            elif f == "allocation_version":
-                v = AllocationVersion.objects.filter(pk=v).first() if v else None
-            data[f] = v
+        chosen = {f for f in PURPOSE_FORM_FIELDS if self._field_text(f) != _text(shown.get(f))}
+        if p is not None:
+            mine = purpose_form_values(p.current, self.default_release)
+            for f in PURPOSE_FORM_FIELDS:
+                if f not in chosen:
+                    data[f] = self._typed(f, mine[f])
+        self._apply_options(data, options, chosen)
+        if p is None:
+            return
         self.purpose_version = p.current
-        self.purpose_changes = [PURPOSE_KEY[f] for f in chosen if self._field_text(f) != _text(mine[f])]
+        self.purpose_changes = [PURPOSE_KEY[f] for f in PURPOSE_FORM_FIELDS if _text(data.get(f)) != _text(mine[f])]
         if self.cost_test_build_or_file() and "cost_test_set" not in self.purpose_changes:
             self.purpose_changes.append("cost_test_set")
+
+    @staticmethod
+    def _typed(f: str, v):
+        """A purpose setting as the form's cleaned data holds it."""
+        if f == "market_effects":
+            return float(v) if v not in ("", None) else None
+        if f in ("base_year", "filing_year"):
+            return int(v) if v else None
+        if f == "cost_test_set":
+            return PackVersion.objects.filter(pk=v).first() if v else None
+        if f == "allocation_version":
+            return AllocationVersion.objects.filter(pk=v).first() if v else None
+        return v
+
+    # RunOptions' settings (service.RUN_OPTIONS, the job API's names) by the field each sets here; release and calculation set the
+    # engine together. On New run the purpose chosen on the page is the run's: RunOptions' run_purpose is for the API.
+    OPTION_FIELD = {o: o for o in service.RUN_OPTIONS if o not in ("run_purpose", "release", "calculation")}
+    YES = {"1", "true", "yes", "y", "on"}
+    NO = {"0", "false", "no", "n", "off", ""}
+
+    def _apply_options(self, data: dict, options: dict, chosen: set) -> None:
+        """The job's RunOptions, for each setting the person did not change on the page."""
+        self.applied_options = []
+        if "release" in options or "calculation" in options:
+            if "engine" not in chosen:
+                release, _, calc = (self.data.get("engine") or "").partition("|")
+                engine = f"{options.get('release') or release}|{options.get('calculation') or calc or service.RECET}"
+                if engine in {k for k, _ in self.fields["engine"].choices}:
+                    data["engine"] = engine
+                    self.applied_options += [o for o in ("release", "calculation") if o in options]
+                else:
+                    self.add_error(None, f"RunOptions: no engine {engine.replace('|', ', ')} here.")
+        for option, f in self.OPTION_FIELD.items():
+            if option not in options:
+                continue
+            raw = options[option]
+            if f in chosen or (f not in PURPOSE_FORM_FIELDS and self._changed_on_page(f)):
+                continue
+            try:
+                data[f] = self._option_value(f, raw)
+            except forms.ValidationError as e:
+                self.add_error(None, f"RunOptions: {option} {raw!r}: {' '.join(e.messages)}")
+                continue
+            self.applied_options.append(option)
+
+    def _changed_on_page(self, f: str) -> bool:
+        """Whether the page sent another value for a setting no purpose sets than the page opened with."""
+        start = self.initial.get(f, self.fields[f].initial)
+        if isinstance(self.fields[f], forms.BooleanField):
+            return (f in self.data) != bool(start)
+        return _text(self.data.get(f, "")) != _text(start)
+
+    def _option_value(self, f: str, raw: str):
+        field = self.fields[f]
+        if isinstance(field, forms.BooleanField):
+            if raw.strip().lower() in self.YES:
+                return True
+            if raw.strip().lower() in self.NO:
+                return False
+            raise forms.ValidationError("write yes or no.")
+        if f == "cost_test_set":  # by its id, as the API takes it
+            pack = field.queryset.filter(label=raw).order_by("-registered_at").first()
+            if pack is None and raw:
+                raise forms.ValidationError("no such cost-test set.")
+            return pack
+        if f == "profile_years":
+            return raw
+        return field.clean(raw)
 
     def _advanced(self):
         return [f for f in self if f.name not in self.JOB_FIELDS]
@@ -415,7 +451,12 @@ class NewRunForm(forms.Form):
 
     def clean(self):
         data = super().clean()
-        self._apply_purpose(data)
+        try:
+            options = service.job_options(data.get("job"))
+        except AccessDenied as e:
+            self.add_error("job", str(e))
+            options = {}
+        self._apply_purpose(data, options)
         engine = data.get("engine", "")
         release, _, calc = engine.partition("|")
         data["release"] = self.releases.get(release)
@@ -431,8 +472,8 @@ class NewRunForm(forms.Form):
         if build is not None:
             if build.open_problems:
                 self.add_error("cost_test_build", f"{build} has {build.open_problems} problem(s); fix them on its Review step first.")
-            elif data.get("cost_tests_file") or data.get("cost_test_set"):
-                self.add_error("cost_test_build", "Choose one cost-test set: a registered one, one of yours, or a file.")
+            elif data.get("cost_test_set"):
+                self.add_error("cost_test_build", "Choose one cost-test set: a registered one or one of yours.")
         if data.get("profile_years") and not data.get("portfolio_8760"):
             self.add_error("profile_years", "Tick Combined 8,760 electric load profile to choose its years.")
         return data
@@ -464,13 +505,12 @@ class NewRunForm(forms.Form):
             output_format=d["output_format"],
             settings=st,
             allocation_version=d.get("allocation_version"),
-            cet_outputs=d.get("cet_outputs"),
             cost_test_set=d.get("cost_test_set"),
-            cost_tests_file=d.get("cost_tests_file") or self._build_file(d.get("cost_test_build")),
+            cost_tests_file=self._build_file(d.get("cost_test_build")),
             cost_test_build=d.get("cost_test_build"),
-            supplied={n: d.get(n) for n in SUPPLIED_FIELDS if d.get(n)},
             purpose_version=self.purpose_version,
             purpose_changes=tuple(self.purpose_changes),
+            options_applied=tuple(getattr(self, "applied_options", ())),
         )
 
     @staticmethod

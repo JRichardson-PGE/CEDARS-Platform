@@ -127,13 +127,16 @@ def test_new_run_and_the_api_take_optional_files(tmp_path, analyst, pge, release
     c = Client()
     sign_in(c, analyst)
     page = c.get("/calculations/new/").content.decode()
-    assert "Optional input files" in page and "Run parameters (optional)" in page and "#4-supplied-input-files" in page
+    # every optional file comes in the job zip (Jake, 2026-12-12): the page lists them and has no upload box of its own
+    assert "Optional input files" in page and "RunParameters.csv" in page and "#4-supplied-input-files" in page
+    assert 'name="run_parameters"' not in page and 'name="cet_outputs"' not in page and 'name="cost_tests_file"' not in page
     r = c.post(
         "/calculations/new/",
         {
             "name": "With parameters",
-            "job": SimpleUploadedFile("job.zip", with_files(tmp_path, {"Programs.csv": PROGRAMS}).read_bytes()),
-            "run_parameters": SimpleUploadedFile("params.csv", RUN_PARAMETERS.encode()),
+            "job": SimpleUploadedFile(
+                "job.zip", with_files(tmp_path, {"Programs.csv": PROGRAMS, "RunParameters.csv": RUN_PARAMETERS}).read_bytes()
+            ),
             "engine": f"{release.release}|recet",
             "acc_version": "2024",
             "include_societal": "on",
@@ -145,6 +148,62 @@ def test_new_run_and_the_api_take_optional_files(tmp_path, analyst, pge, release
     assert "run_parameters" in run.inputs
     page = c.get(r["Location"]).content.decode()
     assert "Program metadata (the file supplied) not used: the program registry" in page
+
+
+def test_a_zip_carries_avoided_costs_cost_tests_cet_outputs_and_run_options(tmp_path, analyst, pge, release):  # noqa: F811
+    """Jake, 2026-12-12: everything a run needs can come in one upload. The zip's own avoided costs and cost-test set are for
+    analysis runs only; RunOptions sets the settings the page leaves as they were filled in."""
+    info = jobfiles.inspect(
+        with_files(
+            tmp_path,
+            {
+                "ACCElectric.csv": "hour,value\n",
+                "gas_avoided_costs.csv": "month,value\n",
+                "CostTests.yaml": "id: mine\n",
+                "job_outputs.csv": "CET_ID,TRCCost\n",
+                "Run-Options.csv": "Setting,Value\ncompare_with,2026\n",
+            },
+        )
+    )
+    assert info.extras == {
+        "acc_electric": "ACCElectric.csv",
+        "acc_gas": "gas_avoided_costs.csv",
+        "cost_tests": "CostTests.yaml",
+        "cet_outputs": "job_outputs.csv",
+        "run_options": "Run-Options.csv",
+    }
+    with pytest.raises(jobfiles.JobFileError, match=r"RunParamters.csv \(did you mean RunParameters.csv\?\)"):
+        jobfiles.inspect(with_files(tmp_path, {"RunParamters.csv": RUN_PARAMETERS}, name="typo.zip"))
+
+    c = Client()
+    sign_in(c, analyst)
+    fields = {"engine": f"{release.release}|recet", "acc_version": "2024", "include_societal": "on", "output_format": "csv.zip"}
+    job = with_files(
+        tmp_path, {"ACCElectric.csv": "hour,value\n", "RunOptions.csv": "Setting,Value\ncomponents,yes\nbase_year,2028\n"}, name="acc.zip"
+    )
+    r = c.post("/calculations/new/", {**fields, "name": "Own ACC", "job": SimpleUploadedFile("acc.zip", job.read_bytes())})
+    assert r.status_code == 302, r.content.decode()[:3000]
+    run = Run.objects.get(name="Own ACC")
+    assert "acc_electric" in run.inputs and run.settings["components"] is True and run.settings["base_year"] == 2028
+    assert "acc_electric" in run.spec["inputs"], run.spec["context"].get("notes")
+    page = c.get(r["Location"]).content.decode()
+    assert "the job zip&#x27;s own file is used in place of the 2024 ACC&#x27;s" in page
+    assert "Settings from the job&#x27;s RunOptions: base_year, components" in page
+    # a setting changed on the page wins over RunOptions
+    r = c.post(
+        "/calculations/new/", {**fields, "name": "Page wins", "base_year": "2030", "job": SimpleUploadedFile("acc.zip", job.read_bytes())}
+    )
+    assert Run.objects.get(name="Page wins").settings["base_year"] == 2030
+    # avoided costs of one's own are refused for a run with filing checks
+    r = c.post(
+        "/calculations/new/",
+        {**fields, "name": "Filing", "filing_validation": "claims", "job": SimpleUploadedFile("acc.zip", job.read_bytes())},
+    )
+    assert r.status_code == 200 and "for analysis runs only" in r.content.decode()
+    # RunOptions naming a setting it does not take
+    bad = with_files(tmp_path, {"RunOptions.csv": "Setting,Value\nout_dir,/tmp\n"}, name="bad.zip")
+    r = c.post("/calculations/new/", {**fields, "name": "Bad", "job": SimpleUploadedFile("bad.zip", bad.read_bytes())})
+    assert r.status_code == 200 and "RunOptions names out_dir" in r.content.decode()
 
 
 def test_edit_inputs_takes_a_zip_with_optional_files(tmp_path, analyst, pge):  # noqa: F811

@@ -3,14 +3,16 @@ A run started here is the caller's own and seen only by them (Jake, 2026-12-12: 
 filing modules); the organization's earlier runs stay readable with calculations.read. The service checks the request exactly as it
 checks New run, so a run started here is the same record, job spec and audit trail."""
 
+from dataclasses import replace
 from pathlib import PurePosixPath
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponseRedirect
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, parser_classes
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
@@ -18,7 +20,7 @@ from cedars.core import api, storage, uploads
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.registry.models import AllocationVersion
 
-from . import jobspec, output_templates, purposes, service
+from . import forms, jobspec, output_templates, purposes, service
 from .models import EngineRelease, Run
 from .views import status_view
 
@@ -453,14 +455,37 @@ def runs(request):
     return Response({"count": count, "next": nxt, "runs": [run_json(request, r, detail=False) for r in rows]})
 
 
+def _with_options(request) -> tuple[dict, set, list]:
+    """The call's fields, with the job's RunOptions for each setting the call leaves out (a setting the call sends wins), the fields
+    counted as the caller's, and the options used."""
+    getlist = getattr(request.data, "getlist", None)
+    raw = {k: (getlist(k) if getlist and k == "profile_years" else request.data.get(k)) for k in request.data}
+    try:
+        options = service.job_options(request.data.get("job"))
+    except AccessDenied as e:
+        raise ValidationError({"job": [str(e)]}) from None
+    used = [k for k in options if k not in raw]
+    for k in used:
+        if k == "profile_years":
+            try:
+                raw[k] = forms.parse_years(options[k])
+            except DjangoValidationError as e:
+                raise ValidationError({"profile_years": [f"RunOptions: {' '.join(e.messages)}"]}) from None
+        else:
+            raw[k] = options[k]
+    return raw, set(request.data) | set(used), used
+
+
 def _start(request):
-    form = NewRun(data=request.data)
+    raw, sent, used = _with_options(request)
+    form = NewRun(data=raw)
     form.is_valid(raise_exception=True)
     data = form.validated_data
     if not _personal_allowed(request):
         raise PermissionDenied("This token cannot start your own runs; it needs the calculations module.")
     try:
-        run = service.create_run_from_upload(request.user, None, _request(data, request.user, set(request.data)), data["job"])
+        req = replace(_request(data, request.user, sent), options_applied=tuple(used))
+        run = service.create_run_from_upload(request.user, None, req, data["job"])
     except AccessDenied as e:
         return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
     body = run_json(request, run)

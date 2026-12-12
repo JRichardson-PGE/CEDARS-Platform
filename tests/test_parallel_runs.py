@@ -54,13 +54,12 @@ def test_what_a_parallel_run_refuses(analyst, pge, release, tmp_path):  # noqa: 
 def test_new_run_and_the_run_page(analyst, pge, release, worker, tmp_path):  # noqa: F811
     c = Client()
     sign_in(c, analyst)
-    assert "CET outputs to compare with" in c.get("/calculations/new/").content.decode()
+    assert "CETOutputs.csv" in c.get("/calculations/new/").content.decode()
     r = c.post(
         "/calculations/new/",
         {
             "name": "Parallel",
-            "job": SimpleUploadedFile("job.zip", job_zip(tmp_path).read_bytes()),
-            "cet_outputs": SimpleUploadedFile("job_outputs.csv", CET_OUTPUTS),
+            "job": SimpleUploadedFile("job.zip", job_zip(tmp_path, extra={"CETOutputs.csv": CET_OUTPUTS.decode()}).read_bytes()),
             "engine": "0.1.78|recet",
             "acc_version": "2024",
             "output_format": "csv.zip",

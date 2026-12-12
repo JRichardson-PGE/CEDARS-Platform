@@ -19,8 +19,7 @@ upload others; the original run is not changed.</p>
 {% else %}
 <p>Upload the job as one .zip holding Measure.csv and, optionally, ProgramCost.csv, the way CET takes a job, or as ReCET's job
 workbook (.xlsx: a Measure sheet and, optionally, ProgramCost and ReCET's other sheets), or run a job you are editing in
-<a href="{% url 'calculations:drafts' %}">Edit inputs</a>. ReCET's optional input files can go in the zip, as sheets of the workbook,
-or under <strong>Optional input files</strong> in Advanced. The run is queued and priced by the engine release you choose;
+<a href="{% url 'calculations:drafts' %}">Edit inputs</a>. Optional files go in the zip too (Advanced lists them). The run is queued and priced by the engine release you choose;
 the run page shows its progress, and its files when it ends.</p>
 {% endif %}
 {% if input_templates %}
@@ -108,7 +107,6 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     <div class="field-grid">
     {{ form.cost_test_set.as_field_group }}
     {{ form.cost_test_build.as_field_group }}
-    {{ form.cost_tests_file.as_field_group }}
     <div class="field-cell">
     {{ form.include_societal.as_field_group }}
     {{ form.components.as_field_group }}
@@ -132,18 +130,35 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     </div>
   </fieldset>
   <div class="fieldset-row">
-  <fieldset class="grow"><legend>Optional input files</legend>
+  <fieldset class="grow" id="job-files"><legend>Optional input files</legend>
     <div class="stack">
-    <p class="small">ReCET's own calculation can take these, as standalone ReCET does. Each may also be a file in the job zip or a sheet of the
-    job workbook (a file uploaded here wins over the same table in the zip or workbook). Their columns are in ReCET's
-    <a href="{% url 'core:recet_doc' 'input-fields' %}#4-supplied-input-files">Input fields, section 4</a>. A CET replica takes none of them.</p>
-    <div class="field-grid">
-    {{ form.run_parameters.as_field_group }}
-    {{ form.profiles_8760.as_field_group }}
-    {{ form.profiles_gas.as_field_group }}
+    <p class="small">Everything else a run takes comes in the job zip, found by its file name (case, spaces, underscores, dashes and a
+    leading "template" ignored), or as a sheet of the job workbook. A file the zip cannot take is refused before anything is queued, with
+    the nearest name it does take. Columns are in ReCET's <a href="{% url 'core:recet_doc' 'input-fields' %}#4-supplied-input-files">Input
+    fields, section 4</a>.</p>
+    <details id="zip-files">
+    <summary>Files the job zip can hold</summary>
+    <div class="hscroll" tabindex="0" role="region" aria-label="Files the job zip can hold">
+    <table class="list">
+      <caption class="sr-only">Files the job zip can hold, and what each is for</caption>
+      <thead><tr><th scope="col">File in the zip</th><th scope="col">Workbook sheet</th><th scope="col">What it is</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Measure.csv</th><td>Measure</td><td>The measure records (required)</td></tr>
+        <tr><th scope="row">ProgramCost.csv</th><td>ProgramCost</td><td>Program costs</td></tr>
+        <tr><th scope="row">RunParameters.csv</th><td>RunParameters</td><td>Discount rates, base year and gas CO2 for the PAs it lists</td></tr>
+        <tr><th scope="row">Profiles8760.csv or .parquet</th><td>Profiles8760</td><td>8,760 electric profiles the measures name</td></tr>
+        <tr><th scope="row">GasProfiles.csv</th><td>GasProfiles</td><td>Gas monthly profiles the measures name</td></tr>
+        <tr><th scope="row">ACCElectric.parquet or .csv</th><td>None</td><td>Electric avoided costs in place of the ACC's (analysis runs only)</td></tr>
+        <tr><th scope="row">ACCGas.parquet or .csv</th><td>None</td><td>Gas avoided costs in place of the ACC's (analysis runs only)</td></tr>
+        <tr><th scope="row">CostTests.yaml</th><td>None</td><td>A cost-test set of your own (analysis runs only)</td></tr>
+        <tr><th scope="row">CETOutputs.csv</th><td>None</td><td>A CET run's outputs to compare with, measure by measure</td></tr>
+        <tr><th scope="row">RunOptions.csv</th><td>RunOptions</td><td>The run's settings as Setting,Value rows, by the job API's names (e.g. compare_with,2026). A setting you change on this page wins, then RunOptions, then the run purpose</td></tr>
+      </tbody>
+    </table>
     </div>
-    <p class="small">Two of ReCET's optional files are not used here: the <a href="{% url 'programs:catalog' %}">program registry</a> is every
-    run's program metadata, and statewide programs are allocated with the allocation version chosen below. A job zip's or workbook's
+    </details>
+    <p class="small">ReCET's own calculation takes these; a CET replica takes none of them. The <a href="{% url 'programs:catalog' %}">program
+    registry</a> is every run's program metadata and statewide programs are allocated with the allocation version chosen here, so a job's
     own Programs or SWAllocation table is noted on the run's page as not used.</p>
     </div>
   </fieldset>
@@ -173,7 +188,6 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     {{ form.output_format.as_field_group }}
     {{ form.output_template.as_field_group }}
     </div>
-    {{ form.cet_outputs.as_field_group }}
     </div>
     <p class="small">Make or change templates on the <a href="{% url 'calculations:templates' %}">output templates</a> page.</p>
     </div>

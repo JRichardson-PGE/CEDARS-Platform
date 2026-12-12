@@ -240,7 +240,6 @@ def test_basic_asks_for_the_purpose_the_job_and_a_name_and_advanced_holds_the_re
         "acc_purpose",
         "cost_test_set",
         "include_societal",
-        "run_parameters",
         "allocate_statewide",
         "filing_validation",
         "emissions",
@@ -248,7 +247,6 @@ def test_basic_asks_for_the_purpose_the_job_and_a_name_and_advanced_holds_the_re
         "profile_years",
         "output_format",
         "output_template",
-        "cet_outputs",
     ):
         assert f'name="{name}"' in advanced, name
     # the first claims purpose is chosen, and the box says what the run will use

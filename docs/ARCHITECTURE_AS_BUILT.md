@@ -3286,8 +3286,13 @@ summarize. A pull request that builds part of a service or module updates its su
     .zip of Measure.csv and ProgramCost.csv or ReCET's job workbook, told apart by its contents and handed to the worker as its `job_zip`
     or `workbook` input, a CET replica refusing a workbook's RunParameters, SWAllocation, GasProfiles and Profiles8760 sheets
     (`jobfiles.py`). ReCET's optional input files (run parameters, 8,760 electric profiles, gas monthly profiles) come in the zip, as
-    workbook sheets or uploaded on their own (`jobfiles.OPTIONAL`), each its own worker input, the zip handed on with only Measure.csv and
-    ProgramCost.csv. A job's own program metadata and statewide factors are noted as not used, since the program registry and the
+    workbook sheets or (the job API only) uploaded on their own (`jobfiles.OPTIONAL`), each its own worker input, the zip handed on with
+    only Measure.csv and ProgramCost.csv. New run takes every optional file in the zip (Jake, 2026-12-12; `jobfiles.EXTRA`): its own
+    avoided costs (ReCET's `acc_electric` / `acc_gas` inputs, analysis runs only), a cost-test set file, CET outputs and RunOptions
+    (Setting,Value rows by the job API's names, `service.RUN_OPTIONS`, also a workbook sheet), which New run and the API apply before
+    the request is made (a setting changed on the page or sent by the call wins, then RunOptions, then the purpose) and the run notes.
+    `service.create_run` takes the zip's CET outputs, cost-test set and avoided costs out first (`_zip_extras`). A name the zip does
+    not take is refused with the nearest one it does (`jobfiles.suggestion`). A job's own program metadata and statewide factors are noted as not used, since the program registry and the
     allocation version are every run's; a replica takes none.
   - The job spec for ReCET's `recet worker run` (`jobspec.py`).
   - Local and AWS Batch dispatch (`dispatch.py`, `calculations_worker`, `calculations_sync`). A local worker records the release it runs
