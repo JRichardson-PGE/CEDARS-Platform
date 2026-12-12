@@ -907,7 +907,7 @@ def delete_run(actor, run: Run) -> None:
     from cedars.services.submissions.models import SubmissionVersion
 
     if run.organisation_id is not None or run.owner_id != actor.pk:
-        raise AccessDenied("Only your own runs (for Only me) can be deleted; an organization's runs stay until retention removes them.")
+        raise AccessDenied("Only your own runs can be deleted; an organization's runs stay until retention removes them.")
     if run.status not in Run.ENDED:
         raise AccessDenied("Stop the run first: a run is deleted once it has ended.")
     cited = SubmissionVersion.objects.filter(calculation__run=str(run.pk)).exists()

@@ -59,7 +59,6 @@ def test_new_run_and_the_run_page(analyst, pge, release, worker, tmp_path):  # n
         "/calculations/new/",
         {
             "name": "Parallel",
-            "run_for": "PGE",
             "job": SimpleUploadedFile("job.zip", job_zip(tmp_path).read_bytes()),
             "cet_outputs": SimpleUploadedFile("job_outputs.csv", CET_OUTPUTS),
             "engine": "0.1.78|recet",

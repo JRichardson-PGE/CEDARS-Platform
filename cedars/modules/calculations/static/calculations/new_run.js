@@ -68,3 +68,129 @@
     xhr.send(data);
   });
 })();
+
+// New run's run purpose and Basic / Advanced switch (Jake, 2026-12-12). Choosing a purpose fills in the settings it sets; changing one of
+// them makes the run Custom, and "This run will use" says so and names what changed. The switch shows or hides Advanced at once and keeps
+// the choice for next time. Without scripts the server does all of this when the form is sent (the switch is a submit button).
+(function () {
+  "use strict";
+  var form = document.getElementById("new-run-form");
+  var data = document.getElementById("run-purposes");
+  if (!form || !data) return;
+  var cfg = JSON.parse(data.textContent);
+  var purposes = cfg.purposes || {};
+  var fields = cfg.fields || [];
+  var labels = cfg.labels || {};
+  var select = form.elements.purpose;
+  var shown = form.elements.purpose_shown;
+  var advanced = document.getElementById("advanced");
+  var modeInput = form.elements.mode;
+
+  function say(t) { if (window.cedarsAnnounce) window.cedarsAnnounce(t); }
+  function el(name) { return form.elements[name]; }
+  function text(v) {
+    if (v === null || v === undefined || v === false || v === "") return "";
+    if (v === true) return "on";
+    var n = Number(v);
+    return isNaN(n) || String(v).trim() === "" ? String(v) : String(n);
+  }
+  function value(name) {
+    var e = el(name);
+    if (!e) return "";
+    if (e.type === "checkbox") return e.checked ? "on" : "";
+    return text(e.value);
+  }
+  function setValue(name, v) {
+    var e = el(name);
+    if (!e) return;
+    if (e.type === "checkbox") e.checked = !!v; else e.value = v === null || v === undefined ? "" : String(v);
+  }
+  function optionText(name) {
+    var e = el(name);
+    if (!e) return "";
+    if (e.tagName === "SELECT") return e.selectedIndex >= 0 ? e.options[e.selectedIndex].text : "";
+    return e.value;
+  }
+  function ownSet() {
+    var b = el("cost_test_build"), f = el("cost_tests_file");
+    return !!((b && b.value) || (f && f.files && f.files.length));
+  }
+  function changed(key) {
+    var p = purposes[key];
+    if (!p) return [];
+    var out = fields.filter(function (f) { return value(f) !== text(p.values[f]); });
+    if (ownSet() && out.indexOf("cost_test_set") < 0) out.push("cost_test_set");
+    return out;
+  }
+  function refresh() {
+    var key = select ? select.value : "";
+    var p = purposes[key];
+    var ch = changed(key);
+    var custom = !p || ch.length > 0;
+    var name = document.getElementById("uses-name");
+    name.textContent = !p ? "Custom" : ch.length ? "Custom (from " + p.name + ")" : p.name + " (version " + p.version + ")";
+    name.className = custom ? "custom" : "";
+    var statewide = "Not allocated";
+    if (value("allocate_statewide")) {
+      statewide = "Allocated to the IOUs, " + (value("allocation_version") ? optionText("allocation_version") : "newest confirmed factors for the job's year");
+    }
+    var rows = [
+      optionText("engine"),
+      optionText("acc_version"),
+      optionText("market_effects"),
+      value("base_year") || "The earliest claim year in the job",
+      optionText("filing_validation"),
+      ownSet() ? "Your own set" : optionText("cost_test_set"),
+      statewide,
+    ];
+    rows.forEach(function (t, i) {
+      var dd = document.querySelector('#uses-rows [data-uses="' + i + '"]');
+      if (dd) dd.textContent = t;
+    });
+    var foot = document.getElementById("uses-foot");
+    foot.textContent = ch.length && p
+      ? "Changed from the purpose: " + ch.map(function (f) { return labels[f] || f; }).join("; ") + "."
+      : custom ? "Each setting is yours to choose under Advanced." : "Change any of these under Advanced; the run then becomes Custom.";
+    return { custom: custom, changed: ch, name: name.textContent };
+  }
+
+  if (select) {
+    select.addEventListener("change", function () {
+      var p = purposes[select.value];
+      if (p) {
+        fields.forEach(function (f) { setValue(f, p.values[f]); });
+        if (shown) shown.value = select.value;
+        refresh();
+        say("Settings filled in from " + p.name + ".");
+      } else {
+        if (shown) shown.value = "";
+        refresh();
+        say("Custom: choose each setting under Advanced.");
+      }
+    });
+  }
+  var lastCustom = refresh().custom;
+  form.addEventListener("change", function (e) {
+    if (e.target === select) return;
+    var r = refresh();
+    if (r.custom !== lastCustom && purposes[select && select.value]) say(r.custom ? "The run is now " + r.name + "." : "The run uses " + r.name + " again.");
+    lastCustom = r.custom;
+  });
+
+  // the switch: shown or hidden here, saved for next time; the server's own switch stays for pages without scripts
+  var buttons = document.querySelectorAll('#modebar button[name="switch"]');
+  Array.prototype.forEach.call(buttons, function (b) {
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      var mode = b.value;
+      Array.prototype.forEach.call(buttons, function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      advanced.hidden = mode !== "advanced";
+      if (modeInput) modeInput.value = mode;
+      say(mode === "advanced" ? "Advanced: every setting is shown." : "Basic: the run purpose sets everything else.");
+      var body = new FormData();
+      body.append("mode", mode);
+      body.append("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
+      if (window.fetch) fetch(form.getAttribute("data-mode-url"), { method: "POST", body: body, credentials: "same-origin" }).catch(function () {});
+    });
+  });
+})();

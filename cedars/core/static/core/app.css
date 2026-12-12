@@ -447,6 +447,24 @@ main.page .wide-text :is(p:not(.alert, .coming-changes, .tour-offer, .notices, .
 .disclosure-row { display: flex; flex-wrap: wrap; gap: .25rem 2.5rem; align-items: flex-start; }
 .disclosure-row > details { flex: 0 1 auto; min-width: 0; }
 .disclosure-row > details[open] { flex-basis: 100%; }
+/* New run's Basic / Advanced switch (Jake, 2026-12-12): two pressed-state buttons; the pressed one is filled and ticked, so the state is
+   not shown by colour alone. */
+.modebar { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; }
+.modebar p { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--control); border-radius: var(--r, 6px); overflow: hidden; }
+.seg button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 1.1rem; border: 0; border-radius: 0; background: var(--surface); color: var(--fg); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--control); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--primary-fg); }
+.seg button[aria-pressed="true"]::before { content: "\2713\00a0" / ""; }  /* alt text "": the name stays "Basic" or "Advanced" */
+.seg button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+/* "This run will use": what the run will be priced with, in words, kept up to date as settings change */
+.uses { background: var(--info-bg); border: 1px solid var(--line); border-radius: var(--r, 6px); padding: .75rem 1rem; }
+.uses .uses-title { font-size: 1rem; margin: 0; }
+.uses dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: .25rem 1.25rem; margin: .5rem 0 .4rem; }
+.uses dt { font-size: .85rem; color: var(--fg-2); }
+.uses dd { margin: 0; font-weight: 600; }
+.uses p { margin: 0; }
+.uses .custom { color: var(--warn); }
 .inline-form { display: inline; margin: 0; }
 .filters { display: flex; gap: .75rem 1rem; align-items: flex-end; flex-wrap: wrap; margin: 0 0 1rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .filters > label, .filters > fieldset, .filters > div { min-width: 0; max-width: 100%; }

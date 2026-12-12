@@ -253,6 +253,21 @@ class OutputTemplateDefault(models.Model):
         return f"{self.user}: {self.template}"
 
 
+class NewRunMode(models.Model):
+    """Whether a person's New run opens in Basic (the purpose, the job file and the name) or Advanced (every setting): the last one they
+    switched to."""
+
+    class Mode(models.TextChoices):
+        BASIC = "basic", "Basic"
+        ADVANCED = "advanced", "Advanced"
+
+    user = models.OneToOneField(conf.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="new_run_mode")
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.BASIC)
+
+    def __str__(self):
+        return f"{self.user}: {self.mode}"
+
+
 class ResultView(models.Model):
     """A person's named set of Results columns (as ReCET's own saved views): picked on Results or Compare to show those columns, in
     order, for any run. A person's own; saving under a name they already use replaces that view's columns."""

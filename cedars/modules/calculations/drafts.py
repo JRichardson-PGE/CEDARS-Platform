@@ -238,7 +238,7 @@ def create_from_run(actor, run: Run) -> InputDraft:
         finally:
             src.close()
         job = _load_file(path, Path(tmp))
-    return _create(actor, run.organisation, f"{run.name} (edited)", f"Inputs of run {run.name}", job, source_run=run)
+    return _create(actor, None, f"{run.name} (edited)", f"Inputs of run {run.name}", job, source_run=run)
 
 
 # --- changes

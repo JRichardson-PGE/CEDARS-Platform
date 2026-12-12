@@ -128,14 +128,14 @@ def test_edit_inputs_and_rerun_from_a_run(analyst, pge, release, worker, tmp_pat
     r = web.post(f"/calculations/runs/{run.pk}/edit-inputs")
     d = InputDraft.objects.get(source_run=run)
     assert r.status_code == 302 and r["Location"] == f"/calculations/drafts/{d.pk}/"
-    assert d.organisation == pge and d.name == "2028 claims (edited)" and d.measure_count == 3
+    assert d.organisation is None and d.name == "2028 claims (edited)" and d.measure_count == 3  # its maker's own
 
 
 def test_the_edit_inputs_pages(analyst, web):  # noqa: F811
     assert "No drafts yet" in web.get("/calculations/drafts/").content.decode()
-    r = web.post("/calculations/drafts/", {"name": "Blank", "run_for": "", "start": "upload"})
+    r = web.post("/calculations/drafts/", {"name": "Blank", "start": "upload"})
     assert r.status_code == 200 and "Choose the job file" in r.content.decode()
-    r = web.post("/calculations/drafts/", {"name": "Blank", "run_for": "", "start": "blank"})
+    r = web.post("/calculations/drafts/", {"name": "Blank", "start": "blank"})
     d = InputDraft.objects.get(name="Blank")
     assert r["Location"] == f"/calculations/drafts/{d.pk}/"
 
@@ -201,8 +201,8 @@ def test_run_these_inputs_from_new_run(analyst, pge, release, worker, make_user,
     page = web.get(f"/calculations/new/?draft={d.pk}")
     html = page.content.decode()
     assert "This runs the tables of" in html and 'name="job"' not in html and f'name="draft" value="{d.pk}"' in html
-    assert page.context["form"].initial["name"] == "Lighting" and page.context["form"].initial["run_for"] == "PGE"
-    fields = {"name": "Lighting run", "run_for": "PGE", "engine": "0.1.78|recet", "acc_version": "2024", "output_format": "csv.zip"}
+    assert page.context["form"].initial["name"] == "Lighting"
+    fields = {"name": "Lighting run", "engine": "0.1.78|recet", "acc_version": "2024", "output_format": "csv.zip"}
 
     r = web.post("/calculations/new/", {**fields, "draft": str(d.pk)})
     run = Run.objects.get()

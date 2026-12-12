@@ -38,7 +38,6 @@ def post(web, run, **fields):
     data = {
         "from": str(run.pk),
         "name": "2028 claims (rerun)",
-        "run_for": "PGE",
         "engine": "0.1.78|recet",
         "acc_version": "2026",
         "market_effects": "0",
@@ -75,7 +74,7 @@ def test_a_rerun_takes_the_runs_inputs_again_with_new_settings(analyst, pge, rel
     r = post(web, run)
     assert r.status_code == 302, r.content.decode()[:3000]
     new = Run.objects.exclude(pk=run.pk).get()
-    assert new.acc_version == "2026" and new.name == "2028 claims (rerun)" and new.organisation == pge
+    assert new.acc_version == "2026" and new.name == "2028 claims (rerun)" and new.organisation is None
     assert new.inputs["job_zip"]["sha256"] == run.inputs["job_zip"]["sha256"]
     for n in ("run_parameters", "profiles_gas"):
         assert new.inputs[n]["sha256"] == run.inputs[n]["sha256"]
