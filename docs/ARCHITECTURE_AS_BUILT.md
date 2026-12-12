@@ -913,6 +913,7 @@ erDiagram
   User ||--o{ ResultView : owns
   RunPurpose ||--|{ RunPurposeVersion : "settings, versioned"
   RunPurposeVersion |o--o{ Run : "started from"
+  Deadline |o--o{ RunPurpose : "locks with"
   PackVersion ||--o{ TieOut : "checked by"
   PackVersion ||--o{ EtrmPermutation : "eTRM pack rows"
   PackVersion ||--o{ EtrmPackage : "eTRM pack summary"
@@ -951,6 +952,7 @@ erDiagram
     string kind "claims, budget_filing, analysis"
     date offered_from
     date offered_until
+    datetime locked_at "locked early"
   }
   RunPurposeVersion {
     int number "1, 2 ... per purpose"
@@ -3273,7 +3275,10 @@ summarize. A pull request that builds part of a service or module updates its su
   - Run purposes as data (Reference data, Run purposes, `purposes.py`): CPUC system administrators add and change the standard runs
     (2025-2027 Claims, the 2028-2035 application, the September 2027 true-up advice letter to start, migration 0010), each change to a
     purpose's settings a new `RunPurposeVersion` with a reason and an audit event. The API's `run_purpose` fills in what a call leaves out;
-    a run records the version and the settings it changed, and its page says "Custom (from ...)" when it changed any.
+    a run records the version and the settings it changed, and its page says "Custom (from ...)" when it changed any. A purpose may
+    name its filing (`RunPurpose.deadline`, a filing calendar entry): its engine release is pinned then (`purposes._pinned`), it locks
+    when the filing is due or earlier when a CPUC system administrator locks it (`purposes.lock_purpose`, audited `run_purpose.locked`),
+    and a locked purpose's settings, name, kind and filing never change (migration 0012).
   - New run in two modes (Jake, 2026-12-12): Basic asks for the run purpose, the job file and a name; Advanced shows every setting,
     filled in from the purpose (`NewRunForm.purposes_json`, `static/calculations/new_run.js`), and "This run will use" (`NewRunForm.uses`)
     names the purpose or "Custom (from ...)" and what changed. Without scripts the switch is a submit button that shows the page again,

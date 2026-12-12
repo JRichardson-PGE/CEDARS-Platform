@@ -8,8 +8,18 @@
   <dt>Kind</dt><dd>{{ purpose.get_kind_display }}</dd>
   <dt>Short name</dt><dd><code>{{ purpose.key }}</code> <span class="small muted">(the API's and job files' name for it)</span></dd>
   <dt>On New run</dt><dd>{{ status }}</dd>
+  <dt>Locked</dt><dd id="purpose-lock">{{ lock }}{% if purpose.locked_reason %} {{ purpose.locked_reason }}{% endif %}</dd>
 </dl>
-{% if manager %}<p><a class="button" href="{% url 'calculations:purpose_change' purpose.key %}">Change<span class="sr-only"> {{ purpose.name }}</span></a></p>{% endif %}
+{% if manager %}<p><a class="button" href="{% url 'calculations:purpose_change' purpose.key %}">Change<span class="sr-only"> {{ purpose.name }}</span></a></p>
+{% if lock_form %}<details id="lock-purpose">
+  <summary>Lock it now</summary>
+  <form method="post" action="{% url 'calculations:purpose_lock' purpose.key %}" class="stack form-narrow" novalidate>{% csrf_token %}
+    <p class="small">Its engine release is pinned if it names none, and its settings, name, kind and filing never change again: a fix is a
+    new purpose. Only its description, order and last day offered can still change.</p>
+    {{ lock_form.reason.as_field_group }}
+    <div class="actions"><button type="submit">Lock {{ purpose.name }}</button></div>
+  </form>
+</details>{% endif %}{% endif %}
 <h2 id="versions-h">Versions</h2>
 <p class="small">The newest first. A version's settings never change; a run records the version it used.</p>
 {% for v in versions %}

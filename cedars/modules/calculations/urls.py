@@ -43,4 +43,5 @@ urlpatterns = [
     path("purposes/new/", purpose_views.purpose_edit, name="purpose_new"),
     path("purposes/<slug:key>/", purpose_views.purpose, name="purpose"),
     path("purposes/<slug:key>/change/", purpose_views.purpose_edit, name="purpose_change"),
+    path("purposes/<slug:key>/lock/", purpose_views.purpose_lock, name="purpose_lock"),
 ]

@@ -8,6 +8,7 @@ from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import builder
 from cedars.services.refdata.models import CostTestBuild, PackVersion
 from cedars.services.registry.models import AllocationVersion
+from cedars.services.submissions.models import Deadline
 
 from . import output_templates, service
 from .models import EngineRelease, OutputTemplate, RunPurpose
@@ -762,6 +763,10 @@ class EngineReleaseForm(EngineReleaseChangeForm):
         return number
 
 
+class LockPurposeForm(forms.Form):
+    reason = forms.CharField(label="Why lock it now", max_length=500, help_text="Kept in the audit trail")
+
+
 class RunPurposeForm(forms.Form):
     """A run purpose: its details (name, kind, description, order, the dates it is offered) and the settings a run of it takes. A change
     to the settings is a new version; the reason is kept in the audit trail. `key` only when it is added (it never changes)."""
@@ -777,6 +782,13 @@ class RunPurposeForm(forms.Form):
     position = forms.IntegerField(label="Order on the list", min_value=0, max_value=32767, initial=100, help_text="Smallest first")
     offered_from = forms.DateField(label="Offered from (optional)", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     offered_until = forms.DateField(label="Offered through (optional)", required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    deadline = forms.ModelChoiceField(
+        label="Filing it is for (optional)",
+        required=False,
+        queryset=Deadline.objects.active().order_by("due_at"),
+        empty_label="None: it never locks by itself",
+        help_text="It locks when this filing is due: its settings never change after that, and its engine release is pinned now",
+    )
     release = forms.ChoiceField(label="Engine release", required=False)
     acc_version = forms.ChoiceField(label="ACC")
     market_effects = forms.TypedChoiceField(label="Market effects", choices=MARKET_EFFECTS, coerce=float, initial="0")
@@ -805,7 +817,7 @@ class RunPurposeForm(forms.Form):
     )
     reason = forms.CharField(label="Why", max_length=500, help_text="Kept in the audit trail with the change")
 
-    DETAILS = ("key", "name", "kind", "description", "position", "offered_from", "offered_until")
+    DETAILS = ("key", "name", "kind", "description", "position", "offered_from", "offered_until", "deadline")
 
     def __init__(self, *args, adding=True, releases=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -857,6 +869,7 @@ def purpose_initial(p) -> dict:
         "position": p.position,
         "offered_from": p.offered_from,
         "offered_until": p.offered_until,
+        "deadline": p.deadline_id,
         "release": st["release"],
         "acc_version": st["acc_version"],
         "market_effects": "0.05" if st["market_effects"] else "0",
