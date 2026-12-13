@@ -41,9 +41,11 @@ calculations/new:
     - Upload the job as one .zip holding Measure.csv and, optionally, ProgramCost.csv, or as ReCET's job workbook (.xlsx), or run a
       draft you are editing in Edit inputs.
     - >-
-      ReCET's optional input files (run parameters, 8,760 electric profiles, gas monthly profiles) can be uploaded under Advanced,
-      Optional input files, put in the job zip (RunParameters.csv, Profiles8760.csv, GasProfiles.csv, or .parquet), or given as sheets of the workbook; a
-      file uploaded on its own wins over the same table in the zip or workbook. A job's own program metadata (Programs) and statewide
+      Every optional file goes in the job zip, found by its name: run parameters, 8,760 electric profiles and gas monthly profiles
+      (also as sheets of the workbook), your own electric or gas avoided costs and cost-test set (analysis runs only), a CET run's outputs
+      to compare with, and RunOptions (the run's settings as Setting,Value rows; a setting changed on the page wins over it, and it wins
+      over the purpose). Optional input files, under Advanced, lists the names. A name the zip cannot take is refused before anything
+      is queued, with the nearest name it does take. A job's own program metadata (Programs) and statewide
       factors (SWAllocation) are not used: the program registry and the allocation version take their place, and the run's page says
       so. A CET replica takes none of the optional files.
     - >-
@@ -68,8 +70,8 @@ calculations/new:
       ReCET's own outputs (a CET replica takes neither, nor an ACC comparison).
     - Priced for flags records whose ACC does not apply to their program year for claims or one named budget filing; any filing does not check the ACC.
     - What each cost-test set prices, under Advanced, lists the registered sets, their program years and the tests each writes. An
-      analysis run may instead take one of your own sets from the set builder (Or one of my cost-test sets) or a cost-test set file of
-      your own (never a filing, or a run with filing checks or Priced for).
+      analysis run may instead take one of your own sets from the set builder (Or one of my cost-test sets) or a CostTests.yaml in the
+      job zip (never a filing, or a run with filing checks or Priced for).
     - Left blank, the run's name is the job file's (or draft's) name and its ACC. A large upload shows how much has been sent.
   see: calculations
   tour:

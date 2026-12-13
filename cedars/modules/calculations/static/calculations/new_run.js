@@ -112,8 +112,8 @@
     return e.value;
   }
   function ownSet() {
-    var b = el("cost_test_build"), f = el("cost_tests_file");
-    return !!((b && b.value) || (f && f.files && f.files.length));
+    var b = el("cost_test_build");
+    return !!(b && b.value);
   }
   function changed(key) {
     var p = purposes[key];

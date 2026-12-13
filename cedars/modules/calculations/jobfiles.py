@@ -52,6 +52,39 @@ OPTIONAL_FILE_NAMES = {  # normalized file stem -> input name
 OPTIONAL_SUFFIXES = (".csv", ".txt", ".parquet")  # in a zip; an upload of its own may also be .xlsx (ReCET reads each by its extension)
 UPLOAD_SUFFIXES = (".csv", ".txt", ".parquet", ".xlsx")
 SHEET_INPUT = {sheet: name for name, (sheet, _label, _doc) in OPTIONAL.items()}  # workbook sheet -> input name
+# Other files a job zip may carry (Jake, 2026-12-12: everything a run needs in one upload): input name -> (its label, the suffixes it
+# takes). Avoided costs and a cost-test set of one's own are for analysis runs only; CET outputs make the run a parallel run; RunOptions
+# (Setting,Value rows, the API's setting names) sets the run's settings. The workbook takes RunOptions as a sheet; the rest only in a zip.
+EXTRA = {
+    "acc_electric": ("Electric avoided costs", (".parquet", ".csv")),
+    "acc_gas": ("Gas avoided costs", (".parquet", ".csv")),
+    "cost_tests": ("Cost-test set", (".yaml", ".yml")),
+    "cet_outputs": ("CET outputs to compare with", (".csv", ".txt")),
+    "run_options": ("Run options", (".csv", ".txt")),
+}
+EXTRA_FILE_NAMES = {
+    "accelectric": "acc_electric",
+    "avoidedcostselectric": "acc_electric",
+    "electricavoidedcosts": "acc_electric",
+    "accgas": "acc_gas",
+    "avoidedcostsgas": "acc_gas",
+    "gasavoidedcosts": "acc_gas",
+    "costtests": "cost_tests",
+    "costtestset": "cost_tests",
+    "cetoutputs": "cet_outputs",
+    "runoptions": "run_options",
+}
+# every name a job zip's file may have, for the nearest-name suggestion
+KNOWN_NAMES = {
+    "measure": "Measure.csv",
+    "programcost": "ProgramCost.csv",
+    **{k: f"{OPTIONAL[v][0]}.csv" for k, v in OPTIONAL_FILE_NAMES.items()},
+    "accelectric": "ACCElectric.parquet",
+    "accgas": "ACCGas.csv",
+    "costtests": "CostTests.yaml",
+    "cetoutputs": "CETOutputs.csv",
+    "runoptions": "RunOptions.csv",
+}
 MAX_MEMBER_BYTES = 1024 * 1024 * 1024  # an optional file's unzipped size, as the engine caps a job zip's (RECET_WEB_MAX_UNZIPPED_MB)
 
 
@@ -68,15 +101,37 @@ class JobInfo:
     kind: str = ZIP  # ZIP or WORKBOOK
     sheets: tuple[str, ...] = ()  # a workbook's sheets with data rows, by their canonical names (SHEETS)
     optional: dict[str, str] | None = None  # a zip's optional input files: input name -> its file name in the zip
+    extras: dict[str, str] | None = None  # a zip's other files (EXTRA): input name -> its file name in the zip
+    options: dict[str, str] | None = None  # a workbook's RunOptions sheet: setting -> value
+
+
+def _stem(filename: str) -> str:
+    p = PurePosixPath(filename.replace("\\", "/"))
+    stem = re.sub(r"[\s_\-]", "", p.stem).lower()
+    return stem.removeprefix("template")
 
 
 def optional_name(filename: str) -> str | None:
     """The optional input a file is, by its name (None when it is not one)."""
-    p = PurePosixPath(filename.replace("\\", "/"))
-    stem = re.sub(r"[\s_\-]", "", p.stem).lower()
-    if stem.startswith("template"):
-        stem = stem.removeprefix("template")
-    return OPTIONAL_FILE_NAMES.get(stem)
+    return OPTIONAL_FILE_NAMES.get(_stem(filename))
+
+
+def extra_name(filename: str) -> str | None:
+    """The other input (EXTRA) a file is, by its name and suffix (None when it is not one). A CET run's own outputs file
+    (<job>_outputs.csv) is taken as CET outputs too."""
+    suffix = PurePosixPath(filename.replace("\\", "/")).suffix.lower()
+    name = EXTRA_FILE_NAMES.get(_stem(filename))
+    if name is None and suffix in (".csv", ".txt") and _stem(filename).endswith("outputs"):
+        name = "cet_outputs"
+    return name if name is not None and suffix in EXTRA[name][1] else None
+
+
+def suggestion(filename: str) -> str:
+    """ " (did you mean RunParameters.csv?)" for a file whose name is close to one a job zip takes, else ""."""
+    import difflib
+
+    close = difflib.get_close_matches(_stem(filename), list(KNOWN_NAMES), n=1, cutoff=0.75)
+    return f" (did you mean {KNOWN_NAMES[close[0]]}?)" if close else ""
 
 
 def _skipped(name: str) -> bool:
@@ -94,20 +149,23 @@ def members(z: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
         key = NAMES.get(p.stem.lower()) if p.suffix.lower() in SUFFIXES else None
         if key is None and p.suffix.lower() in OPTIONAL_SUFFIXES:
             key = optional_name(info.filename)
+        if key is None:
+            key = extra_name(info.filename)
         if key is None or len(p.parts) > 2:
             other.append(info.filename)
             continue
         if key in found:
-            label = {"measures": "Measure", "programcost": "ProgramCost"}.get(key) or OPTIONAL[key][1]
+            own = OPTIONAL[key][1] if key in OPTIONAL else EXTRA[key][0] if key in EXTRA else None
+            label = {"measures": "Measure", "programcost": "ProgramCost"}.get(key) or own
             raise JobFileError(f"The zip has more than one {label} file ({found[key].filename} and {info.filename}).")
-        if key in OPTIONAL and info.file_size > MAX_MEMBER_BYTES:
+        if (key in OPTIONAL or key in EXTRA) and info.file_size > MAX_MEMBER_BYTES:
             raise JobFileError(f"{info.filename} is larger than {MAX_MEMBER_BYTES // 1024**2:,} MB unzipped.")
         found[key] = info
     if other:
-        shown = ", ".join(other[:5]) + (f" and {len(other) - 5} more" if len(other) > 5 else "")
+        shown = ", ".join(f"{o}{suggestion(o)}" for o in other[:5]) + (f" and {len(other) - 5} more" if len(other) > 5 else "")
         raise JobFileError(
-            f"The zip may hold only Measure.csv, ProgramCost.csv and ReCET's optional input files ({optional_file_list()}); "
-            f"it also has {shown}."
+            f"The zip may hold only Measure.csv, ProgramCost.csv, ReCET's optional input files ({optional_file_list()}) and "
+            f"{extra_file_list()}; it also has {shown}."
         )
     if "measures" not in found:
         raise JobFileError("The zip has no Measure.csv.")
@@ -120,11 +178,20 @@ def optional_file_list() -> str:
     return "RunParameters.csv, SWAllocation.csv, Programs.csv, Profiles8760.csv or GasProfiles.csv, or .parquet"
 
 
+def extra_file_list() -> str:
+    return "ACCElectric and ACCGas (.parquet or .csv), CostTests.yaml, CETOutputs.csv and RunOptions.csv"
+
+
 def extract_optional(path: Path, info: JobInfo, folder: Path) -> dict[str, Path]:
     """A zip's optional files copied out to `folder` under fixed names (the member's own path is never used): {input name: file}."""
+    return extract_members(path, info.optional or {}, folder)
+
+
+def extract_members(path: Path, wanted: dict[str, str], folder: Path) -> dict[str, Path]:
+    """Members of a zip ({input name: member}) copied out to `folder` under fixed names (the member's own path is never used)."""
     out = {}
     with zipfile.ZipFile(path) as z:
-        for name, member in (info.optional or {}).items():
+        for name, member in wanted.items():
             suffix = PurePosixPath(member.replace("\\", "/")).suffix.lower()
             dest = folder / f"{name}{'.csv' if suffix == '.txt' else suffix}"
             written = 0
@@ -270,13 +337,77 @@ def inspect(path: Path) -> JobInfo:
         except (zipfile.BadZipFile, EOFError, NotImplementedError, csv.Error) as e:
             raise JobFileError(f"Measure.csv could not be read: {e}") from None
     optional = {k: v.filename for k, v in found.items() if k in OPTIONAL}
+    extras = {k: v.filename for k, v in found.items() if k in EXTRA}
     return JobInfo(
         found["measures"].filename,
         found["programcost"].filename if "programcost" in found else None,
         records,
         first,
         optional=optional,
+        extras=extras,
     )
+
+
+def read_run_options(rows) -> dict[str, str]:
+    """RunOptions' Setting,Value rows as {setting: value}; a header row (Setting, Value) and blank rows are skipped. A setting named
+    twice is refused."""
+    out: dict[str, str] = {}
+    for row in rows:
+        cells = [str(c).strip() if c is not None else "" for c in row]
+        if not cells or not cells[0]:
+            continue
+        key, value = cells[0], cells[1] if len(cells) > 1 else ""
+        if not out and key.lower() == "setting":
+            continue
+        if key in out:
+            raise JobFileError(f"RunOptions names {key} twice.")
+        out[key] = value
+    return out
+
+
+def run_options_file(path: Path) -> dict[str, str]:
+    """A RunOptions.csv (comma- or pipe-delimited)."""
+    text = path.read_bytes().decode("utf-8-sig", errors="replace")
+    first = text.splitlines()[0] if text.strip() else ""
+    return read_run_options(csv.reader(io.StringIO(text), delimiter="|" if first.count("|") > first.count(",") else ","))
+
+
+def run_options(path: Path) -> dict[str, str]:
+    """The settings a job file carries (a zip's RunOptions.csv or a workbook's RunOptions sheet), {} when it has none. Reads only that
+    table: for New run and the API to apply before the run is checked."""
+    try:
+        z = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError):
+        return {}
+    with z:
+        if is_workbook(z):
+            return _workbook_options(path)
+        member = next(
+            (i.filename for i in z.infolist() if not i.is_dir() and not _skipped(i.filename) and extra_name(i.filename) == "run_options"),
+            None,
+        )
+        if member is None:
+            return {}
+        with z.open(member) as f:
+            data = f.read(1 << 20)
+    text = data.decode("utf-8-sig", errors="replace")
+    first = text.splitlines()[0] if text.strip() else ""
+    return read_run_options(csv.reader(io.StringIO(text), delimiter="|" if first.count("|") > first.count(",") else ","))
+
+
+def _workbook_options(path: Path) -> dict[str, str]:
+    from openpyxl import load_workbook
+
+    with open(path, "rb") as fh:
+        try:
+            wb = load_workbook(fh, read_only=True, data_only=True)
+        except Exception:
+            return {}
+        try:
+            name = next((n for n in wb.sheetnames if _sheet_key(n) == "runoptions"), None)
+            return read_run_options([[_cell(c) for c in r] for r in wb[name].iter_rows(values_only=True)]) if name else {}
+        finally:
+            wb.close()
 
 
 def check_cet_outputs(path: Path) -> None:

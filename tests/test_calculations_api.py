@@ -157,3 +157,14 @@ def test_a_run_names_its_output_template_or_columns(key, release, tmp_path, anal
         r = start(key, tmp_path, **fields)
         assert r.status_code == 400 and message in r.json()["detail"]
     assert Run.objects.count() == 4
+
+
+def test_the_jobs_run_options_fill_in_what_the_call_leaves_out(key, release, tmp_path):  # noqa: F811
+    options = "Setting,Value\nacc_version,2026\nportfolio_8760,yes\nprofile_years,2028-2030\nemissions,no\n"
+    with open(job_zip(tmp_path, extra={"RunOptions.csv": options}), "rb") as f:
+        r = Client().post("/api/v1/calculations/runs", {"job": f, "name": "options", "emissions": "true"}, **bearer(key))
+    assert r.status_code == 201, r.content
+    run = Run.objects.get()
+    assert run.acc_version == "2026" and run.settings["portfolio_8760"] is True and run.settings["profile_years"] == [2028, 2029, 2030]
+    assert run.settings["emissions"] is True  # the call's own value wins
+    assert "Settings from the job's RunOptions: acc_version, portfolio_8760, profile_years." in run.spec["context"]["notes"]

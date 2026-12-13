@@ -13,6 +13,7 @@ import json
 import re
 import shutil
 import tempfile
+import zipfile
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -359,6 +360,7 @@ class RunRequest:
     # the run purpose version the settings came from (purposes.resolve), and the purpose's settings the run changed: any makes it Custom
     purpose_version: object = None
     purpose_changes: tuple[str, ...] = ()
+    options_applied: tuple[str, ...] = ()  # the settings the job's RunOptions set (New run and the API apply them), noted on the run
 
 
 def run_name(job_name: str, acc_version: str) -> str:
@@ -585,8 +587,54 @@ def check_waiting_runs(user) -> None:
         )
 
 
+ACC_FILES = ("acc_electric", "acc_gas")  # a job zip's own avoided costs (jobfiles.EXTRA): analysis runs only
+
+
+def _zip_extras(req: RunRequest, job: Path, folder: Path) -> tuple[RunRequest, dict[str, Path]]:
+    """A job zip's other files (jobfiles.EXTRA), copied out: its CET outputs and cost-test set become the request's (refused when the
+    request has its own too), and its avoided costs are returned for the run's inputs. RunOptions is applied by New run and the API
+    before the request is made (jobfiles.run_options); here it is left out of the job."""
+    try:
+        z = zipfile.ZipFile(job)
+    except (zipfile.BadZipFile, OSError):
+        return req, {}
+    with z:
+        if jobfiles.is_workbook(z):
+            return req, {}
+        try:
+            found = jobfiles.members(z)
+        except jobfiles.JobFileError:
+            return req, {}  # inspect() says what is wrong, with the rest of the checks
+    wanted = {k: v.filename for k, v in found.items() if k in jobfiles.EXTRA and k != "run_options"}
+    if not wanted:
+        return req, {}
+    try:
+        files = jobfiles.extract_members(job, wanted, folder)
+    except jobfiles.JobFileError as e:
+        raise AccessDenied(str(e)) from None
+    if "cet_outputs" in files:
+        if req.cet_outputs is not None:
+            raise AccessDenied("CET outputs given twice, in the job zip and as a file of its own: keep one.")
+        req = replace(req, cet_outputs=files["cet_outputs"])
+    if "cost_tests" in files:
+        if req.cost_tests_file is not None:
+            raise AccessDenied("A cost-test set given twice, in the job zip and as a file or set of your own: keep one.")
+        req = replace(req, cost_tests_file=files["cost_tests"])
+        if req.purpose_version is not None and "cost_test_set" not in req.purpose_changes:
+            req = replace(req, purpose_changes=(*req.purpose_changes, "cost_test_set"))
+    return req, {k: files[k] for k in ACC_FILES if k in files}
+
+
 @transaction.atomic
-def create_run(
+def create_run(actor, organisation, req: RunRequest, job_zip: Path, **kwargs) -> Run:
+    """Check the request and the upload and queue the run (_create_run), with the job zip's own CET outputs, cost-test set and avoided
+    costs taken out of it first (Jake, 2026-12-12: everything a run needs can come in one upload)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        req, acc_files = _zip_extras(req, Path(job_zip), Path(tmp))
+        return _create_run(actor, organisation, req, job_zip, acc_files=acc_files, **kwargs)
+
+
+def _create_run(
     actor,
     organisation,
     req: RunRequest,
@@ -596,6 +644,7 @@ def create_run(
     backend: str | None = None,
     job_name: str = "",
     filer_checked: bool = False,
+    acc_files: dict | None = None,
 ) -> Run:
     """Check the request and the upload, put the inputs in storage, write the job spec and queue the run. `job_zip` is a local file
     (an upload's temporary file): a job zip or a job workbook; it is copied, never moved. A run with no name is named after
@@ -648,6 +697,17 @@ def create_run(
         )
     if info.records > max_records():
         raise AccessDenied(f"The job has {info.records:,} measure records; a run takes at most {max_records():,}. Split it.")
+    if acc_files:
+        names = " and ".join(jobfiles.EXTRA[n][0].lower() for n in acc_files)
+        if submission_version is not None or st.get("filing_validation") or st.get("acc_purpose"):
+            raise AccessDenied(
+                f"The job zip's {names} are for analysis runs only: a filing, or a run with CEDARS filing checks or priced for a filing, "
+                "is priced on the adopted ACC. Take them out of the zip, or choose Custom without filing checks or Priced for."
+            )
+        if req.calculation != RECET:
+            raise AccessDenied(
+                f"A CET replica prices on its release's own avoided costs; the job zip's {names} are for ReCET's own calculation."
+            )
 
     run = Run(
         organisation=organisation,
@@ -679,7 +739,7 @@ def create_run(
     notes: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         files = {}
-        if info.optional:
+        if info.optional or info.extras:
             try:
                 files = jobfiles.extract_optional(Path(job_zip), info, Path(tmp))
             except jobfiles.JobFileError as e:
@@ -698,6 +758,10 @@ def create_run(
                 shutil.copyfile(src, dest)
                 files[n] = dest
         inputs.update(_optional_inputs(req, info, files, st, run.storage_prefix, uploads, notes))
+        for n, f in (acc_files or {}).items():  # the zip's own avoided costs in place of the ACC's (ReCET's acc_*_file)
+            key = f"{run.storage_prefix}{n}{f.suffix}"
+            inputs[n] = {"key": key, "sha256": storage.sha256_of(f), "bytes": uploads.put_file(key, f).size}
+            notes.append(f"{jobfiles.EXTRA[n][0]}: the job zip's own file is used in place of the {req.acc_version} ACC's.")
         # the worker's input: "job_zip" (Measure.csv + ProgramCost.csv) or "workbook" (ReCET's job workbook, its sheets read by the engine)
         name, key = ("workbook", "job.xlsx") if info.kind == jobfiles.WORKBOOK else ("job_zip", "job.zip")
         inputs[name] = {"key": run.storage_prefix + key, "sha256": storage.sha256_of(job)}
@@ -775,6 +839,8 @@ def create_run(
         }
         if req.cost_test_build is not None:  # one of the user's own sets from the set builder
             run.spec["context"]["cost_tests"]["build"] = req.cost_test_build.pk
+    if req.options_applied:
+        notes.append(f"Settings from the job's RunOptions: {', '.join(req.options_applied)}.")
     if notes:  # echoed into the receipt with the rest of the context, and shown on the run page
         run.spec["context"]["notes"] = notes
     if req.purpose_version is not None:
@@ -939,6 +1005,63 @@ def programs_label(run: Run) -> str:
         return "The engine's own copy of CEDARS' Programs list (a run queued before the registry was its program table)"
     year = f"program year {p['program_year']}" if p.get("program_year") else "in force on the day the run was queued"
     return f"Program registry, {year} ({p['programs']:,} programs)"
+
+
+# The settings a job's RunOptions (a zip's RunOptions.csv or a workbook's RunOptions sheet) may set: the job API's names (api.NewRun)
+RUN_OPTIONS = (
+    "run_purpose",
+    "release",
+    "calculation",
+    "acc_version",
+    "market_effects",
+    "base_year",
+    "acc_purpose",
+    "filing_validation",
+    "filing_year",
+    "cost_test_set",
+    "include_societal",
+    "allocate_statewide",
+    "allocation_version",
+    "compare_with",
+    "components",
+    "emissions",
+    "apply_exclude_from_ce",
+    "portfolio_8760",
+    "profile_years",
+    "output_format",
+)
+
+
+def job_file_inputs(upload) -> set[str]:
+    """The optional inputs a job zip carries (jobfiles.OPTIONAL and EXTRA names; none for a workbook or a file that is not a zip)."""
+    if upload is None:
+        return set()
+    with local_copy(upload, ".zip") as f:
+        try:
+            with zipfile.ZipFile(f) as z:
+                if jobfiles.is_workbook(z):
+                    return set()
+                return {k for k in jobfiles.members(z) if k in jobfiles.OPTIONAL or k in jobfiles.EXTRA}
+        except (zipfile.BadZipFile, OSError, jobfiles.JobFileError):
+            return set()
+
+
+def job_options(upload) -> dict[str, str]:
+    """The settings a job file carries in its RunOptions ({} when none), checked against RUN_OPTIONS."""
+    if upload is None:
+        return {}
+    with local_copy(upload, ".zip") as f:
+        try:
+            options = jobfiles.run_options(Path(f))
+        except jobfiles.JobFileError as e:
+            raise AccessDenied(str(e)) from None
+    unknown = sorted(set(options) - set(RUN_OPTIONS))
+    if unknown:
+        raise AccessDenied(
+            f"RunOptions names {', '.join(unknown)}, which {'is not a setting' if len(unknown) == 1 else 'are not settings'} it takes. "
+            f"It takes {', '.join(RUN_OPTIONS)}."
+        )
+    return options
 
 
 @contextmanager

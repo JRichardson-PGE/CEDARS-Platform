@@ -89,9 +89,8 @@ def test_unticked_or_uploaded_inputs_are_not_taken_from_the_run(analyst, pge, re
     r = post(
         web,
         run,
-        keep_profiles_gas=None,
-        run_parameters=SimpleUploadedFile("RunParameters.csv", other.encode()),
-        job=SimpleUploadedFile("job.zip", job_zip(tmp_path, rows=5, name="five.zip").read_bytes()),
+        keep_profiles_gas=None,  # a new job zip's own run parameters win over the run's
+        job=SimpleUploadedFile("job.zip", job_zip(tmp_path, rows=5, name="five.zip", extra={"RunParameters.csv": other}).read_bytes()),
     )
     assert r.status_code == 302, r.content.decode()[:3000]
     new = Run.objects.exclude(pk=run.pk).get()
