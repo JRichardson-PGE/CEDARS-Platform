@@ -102,3 +102,33 @@ def test_without_the_engine_the_page_says_so(analyst, pge, release, worker, tmp_
     monkeypatch.setattr(results, "engine", lambda: None)
     page = web.get(f"/calculations/runs/{run.pk}/results/")
     assert page.status_code == 200 and "need the ReCET engine package" in page.content.decode()
+
+
+def test_results_leave_out_exclude_from_ce_programs(analyst, pge, release, worker, tmp_path, web):  # noqa: F811
+    """Jake, 2026-12-13: the New run box that left Exclude_From_CE programs out of the summary is gone; Results filters them instead,
+    by the program table the run was priced with (its programs.csv input)."""
+    from cedars.core import storage
+
+    run = finished(analyst, pge, release, tmp_path)
+    base = f"/calculations/runs/{run.pk}/results/"
+    assert 'name="without_excluded"' not in web.get(base).content.decode()  # the run's program table flags none
+    table = "PA,PrgID,Exclude_From_CE\nPGE,PGE_Com_Ltg,True\nSCE,SCE_Ind,False\nSW,SW_X,True\n"
+    storage.store("uploads").put_bytes(run.inputs["programs"]["key"], table.encode())
+    results._excluded.cache_clear()
+    assert results.excluded_programs(run) == {"PGE_Com_Ltg", "SW_X"}
+    assert results._is_excluded("PGE_SW_X", frozenset({"SW_X"})) and not results._is_excluded("SW_Y", frozenset({"SW_X"}))
+
+    html = web.get(base).content.decode()
+    assert 'name="without_excluded"' in html and "$23,100" in html
+    html = web.get(base, {"without_excluded": "1", "level": "program"}).content.decode()
+    assert "$19,800" in html and "(Exclude_From_CE programs left out)" in html  # 23,100 less measure 2's 3,300
+    assert "PGE_Com_Ltg" not in html.split("<table", 1)[1] and "SCE_Ind" in html
+    assert 'name="without_excluded" value="1" checked' in html
+    html = web.get(base, {"without_excluded": "1", "level": "measure"}).content.decode()
+    assert "measure 1" in html and "measure 2" not in html  # measure 2 (i=2) is PGE_Com_Ltg's
+    rows = list(
+        csv.reader(
+            io.StringIO(web.get(f"/calculations/runs/{run.pk}/results.csv", {"without_excluded": "1", "level": "program"}).content.decode())
+        )
+    )
+    assert "PGE_Com_Ltg" not in {r[0] for r in rows} and "SCE_Ind" in {r[0] for r in rows}
