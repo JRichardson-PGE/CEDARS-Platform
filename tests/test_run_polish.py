@@ -77,9 +77,11 @@ def test_new_run_lists_what_each_cost_test_set_prices(signed_in, analyst, releas
     registered(cpuc_admin)
     registered(cpuc_admin, publish=False, sid="EE-2028", version="draft-1", years=(2028, None), tests=("TRC", "PAC", "RIM"))
     page = signed_in(analyst).get("/calculations/new/").content.decode()
-    assert 'id="cost-test-sets"' in page and "EE-2026 2026-09-15" in page and "EE-2028 draft-1" in page
-    assert '<strong>TRC</strong> <span class="small muted">(TRC test)</span>' in page and "RIM" in page
-    assert "2028 on (until a later set starts)" in page
+    # one grouped drop-down; the line under it (and the page's data for the script) names each set's tests
+    assert 'id="cost-test-sets"' not in page
+    assert '<optgroup label="Published">' in page and '<optgroup label="Drafts (analysis only)">' in page
+    assert "EE-2026 2026-09-15" in page and "EE-2028 draft-1" in page
+    assert "RIM" in page and "(headline)" in page
     assert "CostTests.yaml" in page and 'name="cost_tests_file"' not in page and "data-upload-progress" in page and "new_run.js" in page
 
 
