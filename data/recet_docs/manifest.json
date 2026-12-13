@@ -1,12 +1,12 @@
 {
   "engine": {
-    "version": "0.1.112",
-    "commit": "e480972af10329a532b74fabb78717571c0eb288"
+    "version": "0.1.113",
+    "commit": "cb60e722062b8f4d49af4e9d89f64f48b2870d2f"
   },
   "documents": {
     "INPUT_FORMATS.md": "8308e81b0d0273ccaa55c62b64382817fb516161001983ced1429bb90b7b617a",
-    "INPUT_FIELDS.md": "115b04d8ebbcea1355ea7fb39c8912888ec2dfcaa1cc464f5e5cf46e8802205c",
-    "OUTPUT_FIELDS.md": "d6496ddf97eb0e8ac303d7cb387712aecfa3325c1ff8f88d7691783ac0f99c69",
+    "INPUT_FIELDS.md": "d29efa7c7ff3267204607513b704e1220511b6ca66e31dfa556eb161cb6eb387",
+    "OUTPUT_FIELDS.md": "682e1e103e7a5c2956cbbb9cca95de668eadc630d92bc8d708e5e379e7f40921",
     "CALCULATIONS.md": "024868748f1ab404e75620e4055476b4cc5e09e966444781e3e3362120a87e76",
     "COST_TESTS.md": "0feee33d17c812e50fb258743fe0766bacdd42e8aa1218edbf9008a2cd35ec94",
     "USER_GUIDE.md": "11ea1ddfafff318319220a750b11c21c274c4b37c74415f84b3b36f83fec19b1",
