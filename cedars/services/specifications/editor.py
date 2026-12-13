@@ -519,10 +519,17 @@ def add_field(actor, draft: SpecificationVersion, table_name: str, name: str, *,
     return f
 
 
+# a locked period field may take its period's own type from plain text or a number: the module reads the same text, and the type checks
+# it more closely (the same type in every specification, specifications/alignment.py)
+PERIOD_TYPES = {"PrgYear": "integer", "ClaimYearQuarter": "year_quarter"}
+
+
 def _lock_problem(lock: str, field: SpecField, clean: dict) -> str:
     if not lock:
         return ""
-    if clean.get("type", field.type) != field.type:
+    new_type = clean.get("type", field.type)
+    narrowing = PERIOD_TYPES.get(field.name) == new_type and field.type in ("text", "number")
+    if new_type != field.type and not narrowing:
         return f"{field.name} is locked, so its type stays {field.get_type_display()}: {lock}"
     if field.requirement == "required" and clean.get("requirement", "required") != "required":
         return f"{field.name} is locked, so it stays required: {lock}"
