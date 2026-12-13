@@ -181,6 +181,7 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     <div class="field-cell">
     {{ form.filing_validation.as_field_group }}
     {{ form.filing_year.as_field_group }}
+    {{ form.price_what_passes.as_field_group }}
     </div>
     <div class="field-cell">
     {{ form.emissions.as_field_group }}
@@ -200,7 +201,7 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
   </fieldset>
   </div>
   <p class="small" id="stops-note">A problem with the job's format (a missing column, a value of the wrong kind) stops the run before it is
-  priced; filing checks never stop it, and what they find is listed on the run's page. <span id="check-only-help">Check the inputs only
+  priced, unless Price what passes (in Advanced) leaves out the records with one; filing checks never stop it, and what they find is listed on the run's page. <span id="check-only-help">Check the inputs only
   runs the engine's input checks (and the filing checks, when chosen) without pricing: a quick way to see what a run would flag. CET
   replicas do not offer it.</span></p>
   <div class="actions"><button type="submit" class="primary">Start the run</button>

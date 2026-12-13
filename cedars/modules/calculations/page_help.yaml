@@ -49,8 +49,9 @@ calculations/new:
       factors (SWAllocation) are not used: the program registry and the allocation version take their place, and the run's page says
       so. A CET replica takes none of the optional files.
     - >-
-      A problem with the job's format stops the run before it is priced. Filing checks never stop it: what they find is listed on the
-      run's page. The run is queued, the run page shows its progress, and its files and results when it ends.
+      A problem with the job's format stops the run before it is priced, unless Price what passes (under Advanced) is ticked: the
+      records with one are then left out, each listed with its problem in a file on the run's page, and the rest are priced. Filing
+      checks never stop it: what they find is listed on the run's page. The run is queued, the run page shows its progress, and its files and results when it ends.
     - A CET replica prices the job exactly as that CET release did, its errors included, for comparison and history only. It is never used
       for a filing.
   how:

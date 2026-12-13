@@ -208,6 +208,12 @@ class NewRunForm(forms.Form):
         help_text="Adds each component's value per measure and a components summary (ReCET's own calculation)",
     )
     emissions = forms.BooleanField(label="Emissions", required=False, initial=True)
+    price_what_passes = forms.BooleanField(
+        label="Price what passes",
+        required=False,
+        help_text="Leave out the records with a format problem (a value of the wrong kind, a repeated CEInputID) and price the rest, "
+        "instead of stopping the run. Each record left out is listed, with its problem, in a file on the run's page",
+    )
     apply_exclude_from_ce = forms.BooleanField(
         label="Leave Exclude_From_CE programs out of the portfolio summary",
         required=False,
@@ -523,6 +529,7 @@ class NewRunForm(forms.Form):
             "portfolio_8760": d.get("portfolio_8760") or None,
             "profile_years": d.get("profile_years") or None,
             "preflight_only": bool(self.data.get("preflight_only")) or None,  # the "Check the inputs only" button
+            "price_what_passes": d.get("price_what_passes") or None,
             **output_templates.settings_for(d.get("output_template")),
         }
         return service.RunRequest(
@@ -571,7 +578,7 @@ def rerun_initial(run) -> dict:
         "allocation_version": run.allocation_version_id,
         "market_effects": "0.05" if st.get("market_effects") else "0",
     }
-    for k in ("acc_purpose", "allocate_statewide", "filing_validation", "filing_year", "base_year"):
+    for k in ("acc_purpose", "allocate_statewide", "filing_validation", "filing_year", "base_year", "price_what_passes"):
         if st.get(k) is not None:
             initial[k] = st[k]
     return initial

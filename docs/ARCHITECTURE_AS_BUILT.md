@@ -3285,7 +3285,10 @@ summarize. A pull request that builds part of a service or module updates its su
     and a purpose chosen is applied to every setting still as the page showed it (`purpose_shown`). The mode is kept per person
     (`NewRunMode`, also saved by the page's script at `/calculations/new/mode/`). New run opens on the person's last purpose, else the
     first claims purpose. The filing checks fit the purpose's kind (`forms.checks_for`: a claims or budget filing purpose its own
-    rules or none, Custom and an analysis purpose any); the page's script lists only those and the form refuses the rest. Every run started on New run, from a draft or as a rerun, and through the job API is its starter's own (no
+    rules or none, Custom and an analysis purpose any); the page's script lists only those and the form refuses the rest. Price what
+    passes (under Advanced, the API and RunOptions) has the engine leave out the records with a format problem, listed in its
+    left_out_records file, and price the rest; a setting an older release lacks is refused before the run is queued
+    (`service.SETTING_SINCE`, `release_at_least`). Every run started on New run, from a draft or as a rerun, and through the job API is its starter's own (no
     "Run for"; the API's `personal` is accepted and ignored), and a new draft is its maker's own: an organization sees only what goes
     through the filing modules. Runs and drafts made for an organization before then keep their organization.
   - Run records (organization or own, settings, inputs by key and SHA-256, input hash, lane, job spec, progress, receipt). The job is a

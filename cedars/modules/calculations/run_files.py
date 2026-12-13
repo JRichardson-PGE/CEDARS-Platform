@@ -33,6 +33,7 @@ KINDS: list[tuple[str, str, str]] = [
     ("checks", r"preflight\.txt$", "The input check that ran before pricing, as text."),
     ("checks", r"preflight\.json$", "The same input check, as data."),
     ("checks", r"filing_validation_", "The filing checks' findings for each record."),
+    ("checks", r"left_out_records_", "The records left out for a format problem, each with its problem; the rest were priced."),
     (
         "records",
         r"receipt\.json$",

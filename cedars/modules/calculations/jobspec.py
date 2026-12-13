@@ -17,6 +17,7 @@ SETTINGS = {
     "emissions": "Emissions",
     "market_effects": "Market effects",
     "preflight_only": "Check inputs only",
+    "price_what_passes": "Price what passes",
     "base_year": "First year",
     "output_template": "Output template",
     "output_template_name": "Output template name",

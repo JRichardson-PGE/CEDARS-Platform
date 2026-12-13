@@ -47,7 +47,17 @@ REPLICA_REFUSED_SHEETS = ("RunParameters", "SWAllocation", "GasProfiles", "Profi
 OUTPUT_FORMATS = {"csv.zip": "CSV in zip files", "parquet": "Parquet", "xlsx": "Excel (up to 50,000 measures)"}
 FILING_CHECKS = {"": "None", "claims": "Claims rules", "budget_filing": "Budget filing rules"}
 # Settings a replica (a past CET release) does not take: ReCET's engine refuses them for replicas (cet_versions/job.REFUSED).
-REPLICA_REFUSES = ("allocate_statewide", "filing_validation", "preflight_only", "compare_with", "components", "portfolio_8760")
+REPLICA_REFUSES = (
+    "allocate_statewide",
+    "filing_validation",
+    "preflight_only",
+    "compare_with",
+    "components",
+    "portfolio_8760",
+    "price_what_passes",
+)
+# Settings an older ReCET release does not know: the first release that takes each (its worker refuses an unknown setting).
+SETTING_SINCE = {"price_what_passes": "0.1.110"}
 MARKET_EFFECTS = (0.0, 0.05)  # CET's Market Effects: none, or 5% of benefits and costs (ReCET RunConfig.market_effects)
 
 
@@ -429,6 +439,12 @@ def _check(req: RunRequest) -> dict:
                 f"A CET replica does not take {', '.join(jobspec.SETTINGS[k] for k in refused).lower()}: it prices the job as that CET "
                 "release did. Use ReCET's own calculation for these."
             )
+    too_new = [k for k, since in SETTING_SINCE.items() if st.get(k) and not release_at_least(req.release.release, since)]
+    if too_new:
+        raise AccessDenied(
+            f"ReCET {req.release.release} does not take {', '.join(jobspec.SETTINGS[k] for k in too_new).lower()}; choose ReCET "
+            f"{max(SETTING_SINCE[k] for k in too_new)} or later."
+        )
     if st.get("compare_with"):
         other = str(st["compare_with"])
         if other == req.acc_version:
@@ -448,6 +464,18 @@ def _check(req: RunRequest) -> dict:
         if req.allocation_version.status != AllocationVersion.Status.CONFIRMED:
             raise AccessDenied(f"{req.allocation_version} is a draft; only confirmed allocation versions price runs.")
     return st
+
+
+def release_at_least(release: str, since: str) -> bool:
+    """True when the release number is `since` or later (0.1.110 after 0.1.99); a release not numbered that way counts as later."""
+
+    def key(v):
+        return tuple(int(x) for x in v.split("."))
+
+    try:
+        return key(release) >= key(since)
+    except ValueError:
+        return True
 
 
 def input_hash(
@@ -1028,6 +1056,7 @@ RUN_OPTIONS = (
     "apply_exclude_from_ce",
     "portfolio_8760",
     "profile_years",
+    "price_what_passes",
     "output_format",
 )
 
