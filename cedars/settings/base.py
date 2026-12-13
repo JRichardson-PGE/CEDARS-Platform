@@ -285,6 +285,8 @@ CALCULATIONS_FAST_READY_FILE = env("CALCULATIONS_FAST_READY_FILE", "/tmp/cedars-
 CALCULATIONS_REFERENCE_FOLDER = env("CALCULATIONS_REFERENCE_FOLDER", "")
 CALCULATIONS_REFERENCE_SYNC_SECONDS = int(env("CALCULATIONS_REFERENCE_SYNC_SECONDS", "300"))
 CALCULATIONS_MAX_RECORDS = int(env("CALCULATIONS_MAX_RECORDS", "2000000"))  # the configurable record cap (the engine checks it too)
+# Excel output holds up to this many measures; a larger run is written as CSV in zip files (the engine's RunConfig.excel_max_rows)
+CALCULATIONS_EXCEL_MAX_MEASURES = int(env("CALCULATIONS_EXCEL_MAX_MEASURES", "50000"))
 # Runs one account may have waiting or running at once (a filing's pricing runs are never counted or refused). A CPUC system
 # administrator can change it on Change limits (/limits/manage/); this is its first-run default.
 CALCULATIONS_MAX_QUEUED_PER_ACCOUNT = int(env("CALCULATIONS_MAX_QUEUED_PER_ACCOUNT", "5"))

@@ -125,16 +125,61 @@
     });
     checksSelect.value = keep && keep.indexOf(current) < 0 ? "" : current;
   }
-  function ownSet() {
-    var b = el("cost_test_build");
-    return !!(b && b.value);
+  // Cost-test set (Jake, 2026-12-13): one grouped list. A filing purpose takes a published set, so the analysis-only choices (drafts,
+  // the person's own sets, the job's own CostTests.yaml) are left out for one; the line under the list names the chosen set's tests.
+  var tests = cfg.cost_tests || {};
+  var costSelect = el("cost_test");
+  var costLine = document.getElementById("cost-test-tests");
+  var costAll = costSelect ? Array.prototype.map.call(costSelect.children, function (c) {
+    return c.tagName === "OPTGROUP"
+      ? { group: c.label, options: Array.prototype.map.call(c.children, function (o) { return [o.value, o.text]; }) }
+      : { option: [c.value, c.text] };
+  }) : [];
+  var jobSet = ""; // the job zip's own CostTests.yaml, once the zip's list of files is read
+  function analysisOnly(v) { return v === "job" || !!(tests[v] && tests[v].analysis); }
+  function fitCostTests(key) {
+    if (!costSelect) return;
+    var p = purposes[key];
+    var filing = p && p.kind !== "analysis";
+    var current = costSelect.value;
+    costSelect.textContent = "";
+    costAll.forEach(function (c) {
+      var keep = function (o) { return (o[0] !== "job" || jobSet) && !(filing && analysisOnly(o[0])); };
+      if (c.option) { if (keep(c.option)) costSelect.add(new Option(c.option[1], c.option[0])); return; }
+      var opts = c.options.filter(keep);
+      if (!opts.length) return;
+      var g = document.createElement("optgroup");
+      g.label = c.group;
+      opts.forEach(function (o) { g.appendChild(new Option(o[1], o[0])); });
+      costSelect.appendChild(g);
+    });
+    costSelect.value = current;
+    if (costSelect.value !== current) costSelect.value = "";
   }
+  function costWords() {
+    if (!costLine || !costSelect) return;
+    var t = tests[costSelect.value];
+    costLine.textContent = t && t.tests ? "Prices " + t.tests + "." : "";
+  }
+  window.cedarsNewRunJobSet = function (name) { // called by the zip preview below
+    jobSet = name || "";
+    fitCostTests(select ? select.value : "");
+    if (jobSet && costSelect && costSelect.value === "") {
+      costSelect.value = "job";
+      var checks = el("filing_validation");
+      if (checks) checks.value = "";
+      var priced = el("acc_purpose");
+      if (priced) priced.value = "";
+    }
+    costWords();
+    var r = refresh();
+    lastCustom = r.custom;
+    if (jobSet) say("The job has its own " + jobSet + ", so the run is priced on it. Filing checks are off and the run is " + r.name + ".");
+  };
   function changed(key) {
     var p = purposes[key];
     if (!p) return [];
-    var out = fields.filter(function (f) { return value(f) !== text(p.values[f]); });
-    if (ownSet() && out.indexOf("cost_test_set") < 0) out.push("cost_test_set");
-    return out;
+    return fields.filter(function (f) { return value(f) !== text(p.values[f]); });
   }
   function refresh() {
     var key = select ? select.value : "";
@@ -144,23 +189,29 @@
     var name = document.getElementById("uses-name");
     name.textContent = !p ? "Custom" : ch.length ? "Custom (from " + p.name + ")" : p.name + " (version " + p.version + ")";
     name.className = custom ? "custom" : "";
-    var statewide = "Not allocated";
-    if (value("allocate_statewide")) {
-      statewide = "Allocated to the IOUs, " + (value("allocation_version") ? optionText("allocation_version") : "newest confirmed factors for the job's year");
-    }
+    var sw = el("statewide") ? el("statewide").value : "";
+    var statewide = !sw ? "Not allocated"
+      : "Allocated to the IOUs, " + (sw === "recent" ? "newest confirmed factors for the job's year" : optionText("statewide").replace(/^Allocate using /, ""));
+    var useJob = costSelect && costSelect.value === "job" && jobSet;
     var rows = [
       optionText("engine"),
       optionText("acc_version"),
       optionText("market_effects"),
       value("base_year") || "The earliest claim year in the job",
       optionText("filing_validation"),
-      ownSet() ? "Your own set" : optionText("cost_test_set"),
+      useJob ? "The job's own " + jobSet + " (analysis only)" : optionText("cost_test"),
       statewide,
     ];
     rows.forEach(function (t, i) {
       var dd = document.querySelector('#uses-rows [data-uses="' + i + '"]');
       if (dd) dd.textContent = t;
     });
+    var note = document.getElementById("uses-note");
+    if (note) {
+      note.hidden = !useJob;
+      note.textContent = useJob ? "The job has its own " + jobSet + ", so the run is priced on it. A set in the job is for analysis runs, " +
+        "so filing checks are off and the run is Custom. Choose another set under Advanced to use that one instead." : "";
+    }
     var foot = document.getElementById("uses-foot");
     foot.textContent = ch.length && p
       ? "Changed from the purpose: " + ch.map(function (f) { return labels[f] || f; }).join("; ") + "."
@@ -172,8 +223,10 @@
     select.addEventListener("change", function () {
       var p = purposes[select.value];
       fitChecks(select.value);
+      fitCostTests(select.value);
       if (p) {
         fields.forEach(function (f) { setValue(f, p.values[f]); });
+        costWords();
         if (shown) shown.value = select.value;
         refresh();
         say("Settings filled in from " + p.name + ".");
@@ -185,9 +238,12 @@
     });
   }
   fitChecks(select ? select.value : "");
+  fitCostTests(select ? select.value : "");
+  costWords();
   var lastCustom = refresh().custom;
   form.addEventListener("change", function (e) {
     if (e.target === select) return;
+    if (e.target === costSelect) costWords();
     var r = refresh();
     if (r.custom !== lastCustom && purposes[select && select.value]) say(r.custom ? "The run is now " + r.name + "." : "The run uses " + r.name + " again.");
     lastCustom = r.custom;
@@ -296,6 +352,93 @@
       return out;
     });
   }
+  // a member's bytes as a stream (stored or deflated), or null when the browser cannot read it here
+  function memberStream(file, entry) {
+    if (entry.flags & 1 || entry.packed === 0xffffffff) return Promise.resolve(null);
+    if (entry.method !== 0 && !(entry.method === 8 && window.DecompressionStream)) return Promise.resolve(null);
+    return file.slice(entry.header, entry.header + 30).arrayBuffer().then(function (b) {
+      var v = new DataView(b), start = entry.header + 30 + u16(v, 26) + u16(v, 28);
+      var raw = file.slice(start, start + entry.packed).stream();
+      return entry.method === 8 ? raw.pipeThrough(new DecompressionStream("deflate-raw")) : raw;
+    });
+  }
+  // the first `limit` characters of a member's text
+  function memberText(file, entry, limit) {
+    return memberStream(file, entry).then(function (st) {
+      if (!st) return null;
+      var reader = st.getReader(), dec = new TextDecoder(), out = "";
+      function next() {
+        return reader.read().then(function (r) {
+          if (r.done) return out;
+          out += dec.decode(r.value, { stream: true });
+          if (out.length >= limit) { reader.cancel().catch(function () {}); return out; }
+          return next();
+        });
+      }
+      return next();
+    }).catch(function () { return null; });
+  }
+  // the measure records in Measure.csv: its lines, less the header and a blank last line
+  function csvRecords(file, entry) {
+    return memberStream(file, entry).then(function (st) {
+      if (!st) return null;
+      var reader = st.getReader(), lines = 0, last = 10;
+      function next() {
+        return reader.read().then(function (r) {
+          if (r.done) return Math.max(0, lines + (last === 10 ? 0 : 1) - 1);
+          var b = r.value;
+          for (var i = 0; i < b.length; i++) if (b[i] === 10) lines++;
+          if (b.length) last = b[b.length - 1];
+          return next();
+        });
+      }
+      return next();
+    }).catch(function () { return null; });
+  }
+  // the measure records in a job workbook: the Measure sheet's size (its dimension, at the start of the sheet), less the header row
+  function workbookRecords(file, all) {
+    var byName = {};
+    all.forEach(function (e) { byName[e.name] = e; });
+    if (!byName["xl/workbook.xml"] || !byName["xl/_rels/workbook.xml.rels"]) return Promise.resolve(null);
+    return Promise.all([memberText(file, byName["xl/workbook.xml"], 200000), memberText(file, byName["xl/_rels/workbook.xml.rels"], 200000)])
+      .then(function (t) {
+        if (!t[0] || !t[1]) return null;
+        var sheet = /<(?:\w+:)?sheet\b[^>]*\bname="Measure"[^>]*>/i.exec(t[0]);
+        var rid = sheet && /\br:id="([^"]+)"/.exec(sheet[0]);
+        if (!rid) return null;
+        var rel = new RegExp('<Relationship\\b[^>]*Id="' + rid[1] + '"[^>]*>').exec(t[1]);
+        var target = rel && /Target="([^"]+)"/.exec(rel[0]);
+        if (!target) return null;
+        var path = target[1].replace(/^\//, "");
+        var entry = byName[path.indexOf("xl/") === 0 ? path : "xl/" + path];
+        if (!entry) return null;
+        return memberText(file, entry, 4096).then(function (x) {
+          var dim = x && /<(?:\w+:)?dimension\b[^>]*\bref="[A-Z]+\d+(?::[A-Z]+(\d+))?"/.exec(x);
+          return dim && dim[1] ? Math.max(0, Number(dim[1]) - 1) : null;
+        });
+      }).catch(function () { return null; });
+  }
+
+  // Output files (Jake, 2026-12-13): a job with more measures than Excel holds is written as CSV in zip files, so the choice switches
+  // when the page can count them. The server does the same when the run starts, and the run's page says so.
+  var out = document.getElementById("id_output_format");
+  var outNote = document.getElementById("output-format-note");
+  var excelMax = outNote ? Number(outNote.getAttribute("data-excel-max")) || 0 : 0;
+  var counted = null;
+  function fitExcel() {
+    if (!out || !outNote || counted === null || !excelMax) return;
+    if (out.value === "xlsx" && counted > excelMax) {
+      out.value = "csv.zip";
+      outNote.hidden = false;
+      outNote.textContent = "This job has " + counted.toLocaleString("en-US") + " measures, more than the " +
+        excelMax.toLocaleString("en-US") + " Excel holds, so the outputs will be CSV in zip files.";
+      say(outNote.textContent);
+    }
+  }
+  if (out && outNote) out.addEventListener("change", function () { outNote.hidden = true; outNote.textContent = ""; fitExcel(); });
+  function setCount(n) { counted = typeof n === "number" ? n : null; fitExcel(); }
+  function jobSet(name) { if (window.cedarsNewRunJobSet) window.cedarsNewRunJobSet(name); }
+
   function readOptions(file, entry) {
     if (entry.flags & 1 || entry.packed > (1 << 20)) return Promise.resolve(null);
     if (entry.method !== 0 && !(entry.method === 8 && window.DecompressionStream)) return Promise.resolve(null);
@@ -326,8 +469,10 @@
 
   input.addEventListener("change", function () {
     list.textContent = "";
+    counted = null;
+    if (outNote) { outNote.hidden = true; outNote.textContent = ""; }
     var file = input.files && input.files[0];
-    if (!file) { box.hidden = true; return; }
+    if (!file) { box.hidden = true; jobSet(""); return; }
     entries(file).then(function (all) {
       if (!all) {
         box.hidden = false;
@@ -340,10 +485,12 @@
         box.hidden = false;
         summary.textContent = "An Excel job workbook: its sheets are read when the run starts.";
         say(summary.textContent);
+        jobSet("");
+        workbookRecords(file, all).then(setCount);
         return;
       }
       var files = all.filter(function (e) { return !/\/$/.test(e.name) && !skipped(e.name); });
-      var bad = 0, seen = {}, options = null, measure = false;
+      var bad = 0, seen = {}, options = null, measure = false, costTests = "", measureEntry = null;
       files.forEach(function (e) {
         var key = what(e.name);
         var deep = e.name.split("/").length > 2;
@@ -356,7 +503,8 @@
         var label = cfg.labels[key] || cfg.labels.cetoutputs;
         if (seen[label]) { bad += 1; item(e.name, "A second " + label.toLowerCase() + " file: keep one", "bad"); return; }
         seen[label] = true;
-        if (key === "measure") measure = true;
+        if (key === "measure") { measure = true; measureEntry = e; }
+        if (key === "costtests" || key === "costtestset") costTests = e.name.split("/").pop();
         var note = cfg.not_used.indexOf(key) >= 0 ? " (not used: the platform's own is every run's)" :
           cfg.analysis_only.indexOf(key) >= 0 ? " (analysis runs only)" : "";
         var li = item(e.name, label + note);
@@ -369,6 +517,8 @@
         ? "The zip holds " + files.length + " file" + (files.length === 1 ? "" : "s") + "; " + bad + " to fix before the run can start:"
         : "The zip holds " + files.length + " file" + (files.length === 1 ? "" : "s") + ", each one the run takes:";
       say(summary.textContent);
+      jobSet(costTests);
+      if (measureEntry) csvRecords(file, measureEntry).then(setCount);
       if (options) {
         readOptions(file, options.entry).then(function (rows) {
           if (!rows) return;

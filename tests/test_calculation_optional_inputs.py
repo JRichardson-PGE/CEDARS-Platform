@@ -128,7 +128,8 @@ def test_new_run_and_the_api_take_optional_files(tmp_path, analyst, pge, release
     sign_in(c, analyst)
     page = c.get("/calculations/new/").content.decode()
     # every optional file comes in the job zip (Jake, 2026-12-12): the page lists them and has no upload box of its own
-    assert "Optional input files" in page and "RunParameters.csv" in page and "#4-supplied-input-files" in page
+    # Jake, 2026-12-13: the Advanced list of them is gone; the templates under the file selector name them
+    assert "Optional input files" not in page and "#4-supplied-input-files" in page
     assert 'name="run_parameters"' not in page and 'name="cet_outputs"' not in page and 'name="cost_tests_file"' not in page
     r = c.post(
         "/calculations/new/",

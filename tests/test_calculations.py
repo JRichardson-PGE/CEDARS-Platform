@@ -496,7 +496,7 @@ def test_new_run_page_starts_a_run(tmp_path, signed_in, analyst, release):
     )
     run = Run.objects.get()
     assert r.status_code == 302 and r["Location"] == f"/calculations/runs/{run.pk}/"
-    assert run.settings == {"acc_purpose": "claims", "filing_validation": "claims", "include_societal": True, "emissions": False}
+    assert run.settings == {"acc_purpose": "claims", "filing_validation": "claims", "include_societal": True, "emissions": True}
     html = c.get(r["Location"]).content.decode()
     assert "Q1 claims" in html and "next in line for small runs" in html and "Stop the run" in html
     assert c.get(f"/calculations/runs/{run.pk}/status.json").json()["status"] == "queued"

@@ -44,7 +44,7 @@ from .models import EngineRelease, Run
 RECET = "recet"
 # A job workbook's sheets a CET replica refuses (ReCET cet_versions/job.REFUSED: supplied run parameters, statewide factors and profiles)
 REPLICA_REFUSED_SHEETS = ("RunParameters", "SWAllocation", "GasProfilesMonthly", "ElectricProfiles8760")
-OUTPUT_FORMATS = {"csv.zip": "CSV in zip files", "parquet": "Parquet", "xlsx": "Excel (up to 50,000 measures)"}
+OUTPUT_FORMATS = {"csv.zip": "CSV in zip files", "parquet": "Parquet", "xlsx": "Excel"}  # Excel's measure limit: excel_max_measures()
 FILING_CHECKS = {"": "None", "claims": "Claims rules", "budget_filing": "Budget filing rules"}
 # Settings a replica (a past CET release) does not take: ReCET's engine refuses them for replicas (cet_versions/job.REFUSED).
 REPLICA_REFUSES = (
@@ -91,6 +91,16 @@ BASE_SECONDS = 10
 
 def max_records() -> int:
     return int(getattr(settings, "CALCULATIONS_MAX_RECORDS", 2_000_000))
+
+
+def excel_max_measures() -> int:
+    """The most measures a run's outputs are written as Excel for; a larger one is written as CSV in zip files (a listed limit)."""
+    return int(getattr(settings, "CALCULATIONS_EXCEL_MAX_MEASURES", 50_000))
+
+
+def output_formats() -> list[tuple[str, str]]:
+    """The output file choices, Excel with its measure limit."""
+    return [(k, f"{v} (up to {excel_max_measures():,} measures)" if k == "xlsx" else v) for k, v in OUTPUT_FORMATS.items()]
 
 
 def small_run_records() -> int:
@@ -371,6 +381,9 @@ class RunRequest:
     purpose_version: object = None
     purpose_changes: tuple[str, ...] = ()
     options_applied: tuple[str, ...] = ()  # the settings the job's RunOptions set (New run and the API apply them), noted on the run
+    # whether a CostTests.yaml in the job zip prices the run (New run: unless another set is chosen; it is then left out, with a note)
+    use_job_cost_tests: bool = True
+    notes: tuple[str, ...] = ()  # said on the run's page with the rest of its notes
 
 
 def run_name(job_name: str, acc_version: str) -> str:
@@ -644,7 +657,9 @@ def _zip_extras(req: RunRequest, job: Path, folder: Path) -> tuple[RunRequest, d
         if req.cet_outputs is not None:
             raise AccessDenied("CET outputs given twice, in the job zip and as a file of its own: keep one.")
         req = replace(req, cet_outputs=files["cet_outputs"])
-    if "cost_tests" in files:
+    if "cost_tests" in files and not req.use_job_cost_tests:
+        req = replace(req, notes=(*req.notes, f"The job's own {wanted['cost_tests']} was not used: another cost-test set was chosen."))
+    elif "cost_tests" in files:
         if req.cost_tests_file is not None:
             raise AccessDenied("A cost-test set given twice, in the job zip and as a file or set of your own: keep one.")
         req = replace(req, cost_tests_file=files["cost_tests"])
@@ -725,6 +740,13 @@ def _create_run(
         )
     if info.records > max_records():
         raise AccessDenied(f"The job has {info.records:,} measure records; a run takes at most {max_records():,}. Split it.")
+    excel_note = ""
+    if req.output_format == "xlsx" and info.records > excel_max_measures():
+        req = replace(req, output_format="csv.zip")
+        excel_note = (
+            f"The outputs are CSV in zip files, not Excel: the job has {info.records:,} measures, more than the {excel_max_measures():,} "
+            "an Excel run holds."
+        )
     if acc_files:
         names = " and ".join(jobfiles.EXTRA[n][0].lower() for n in acc_files)
         if submission_version is not None or st.get("filing_validation") or st.get("acc_purpose"):
@@ -869,6 +891,9 @@ def _create_run(
             run.spec["context"]["cost_tests"]["build"] = req.cost_test_build.pk
     if req.options_applied:
         notes.append(f"Settings from the job's RunOptions: {', '.join(req.options_applied)}.")
+    notes.extend(req.notes)
+    if excel_note:
+        notes.append(excel_note)
     if notes:  # echoed into the receipt with the rest of the context, and shown on the run page
         run.spec["context"]["notes"] = notes
     if req.purpose_version is not None:
@@ -1073,6 +1098,22 @@ def job_file_inputs(upload) -> set[str]:
                 return {k for k in jobfiles.members(z) if k in jobfiles.OPTIONAL or k in jobfiles.EXTRA}
         except (zipfile.BadZipFile, OSError, jobfiles.JobFileError):
             return set()
+
+
+def job_cost_tests(upload) -> str:
+    """The name of the cost-test set file (CostTests.yaml) a job zip holds, or "" (none, a workbook, or no upload)."""
+    if upload is None:
+        return ""
+    with local_copy(upload, ".zip") as f:
+        try:
+            with zipfile.ZipFile(f) as z:
+                if jobfiles.is_workbook(z):
+                    return ""
+                found = jobfiles.members(z)
+        except (zipfile.BadZipFile, OSError, jobfiles.JobFileError):
+            return ""  # inspect() says what is wrong, when the run starts
+    member = found.get("cost_tests")
+    return Path(member.filename).name if member is not None else ""
 
 
 def job_options(upload) -> dict[str, str]:

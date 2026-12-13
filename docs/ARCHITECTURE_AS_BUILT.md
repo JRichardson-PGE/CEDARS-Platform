@@ -1886,7 +1886,7 @@ What every run carries (`calculations/service.py create_run`, `jobspec.py`):
 | `cost_tests` or `settings.cost_test_set` | A published set by id, or a draft or custom set as the file itself |
 | `cet_outputs` | A CET run's outputs, for a parallel run's comparison |
 | `packs.files` | The reference-folder files of the pinned ACC and impact-profile packs, by SHA-256: the worker refuses a folder whose files differ |
-| `settings` | `acc_version` and the run options (`jobspec.SETTINGS`: filing checks, Priced for, SCT, emissions, market effects, First Year, output template, ACC comparison, components, combined 8,760 ...) |
+| `settings` | `acc_version` and the run options (`jobspec.SETTINGS`: filing checks, Priced for, SCT and emissions (always on from New run), market effects, First Year, output template, ACC comparison, components, combined 8,760 ...) |
 | `context` | Platform run id, organization, input hash, pinned packs, cost-test set record, notes; echoed into the receipt |
 
 Every input is stored with its SHA-256 and the run's `input_hash` covers them, the settings, the release, the calculation, the ACC, the
@@ -3313,6 +3313,17 @@ summarize. A pull request that builds part of a service or module updates its su
     job file, offers the job workbook and the job zip, each blank or as an example with made-up rows in every file
     (`input_templates.py`: the engine's own templates, `recet.templates.write_template(..., example=...)`, plus the platform's RunOptions
     and CETOutputs; one ACC, the newest ReCET offers); Start the run follows the basic settings, then "This run will use", then Advanced.
+  - New run's settings simplified (Jake, 2026-12-13): Output files sits beside the job file (`JOB_FIELDS`), starting as the person's
+    newest run's choice; Excel past `CALCULATIONS_EXCEL_MAX_MEASURES` (a listed limit) is written as CSV in zip files, switched by the
+    page's script when the zip or workbook it reads is larger and again by `create_run`, which notes it on the run. The societal test
+    and emissions are always on (no fields; the API's flags are accepted and ignored; a purpose no longer sets the societal test).
+    Advanced is two fieldsets: `#method` (engine, ACC, First Year, market effects, cost-test set, statewide allocation, Priced for,
+    price what passes) and `#outputs` (ACC comparison, filing checks, output template, Exclude_From_CE, combined 8,760, components
+    last). Statewide allocation is one field (`statewide`: "" not allocated, `recent`, or an allocation version's id) and the
+    cost-test set one grouped field (`cost_test`: "" the set in force, `job` the job zip's own CostTests.yaml, `pack:<id>`,
+    `build:<id>`), split back into the run's settings by `NewRunForm._split_choices`. A job zip with its own CostTests.yaml has it
+    chosen (`service.job_cost_tests`), which clears the filing checks and Priced for; another set chosen over it leaves the file out
+    (`RunRequest.use_job_cost_tests`) with a note. A filing purpose's page lists only published sets (`purposes_json["cost_tests"]`).
   - Run records (organization or own, settings, inputs by key and SHA-256, input hash, lane, job spec, progress, receipt). The job is a
     .zip of Measure.csv and ProgramCost.csv or ReCET's job workbook, told apart by its contents and handed to the worker as its `job_zip`
     or `workbook` input, a CET replica refusing a workbook's RunParameters, SWAllocation, GasProfilesMonthly and ElectricProfiles8760 sheets (their names before ReCET 0.1.111, GasProfiles and Profiles8760, still read: `jobfiles.SHEET_ALIASES`)

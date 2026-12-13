@@ -1806,7 +1806,7 @@ def test_wide_tables_fit_1440(browser, site, scene):
     ]
     found = {}
     for key, path, who, boxes in (
-        ("new run", "/calculations/new/?mode=advanced", "analyst", ("#acc-help .hscroll", "#cost-test-sets .hscroll")),
+        ("new run", "/calculations/new/?mode=advanced", "analyst", ("#acc-help .hscroll",)),
         ("allocation", "/allocations/{allocation}/", "cpuc_admin", (".hscroll:has(table.factors)",)),
         ("compare", "/budgets/compare/?a={budget_version}&b={budget_version}", "analyst", (".hscroll:has(#cmp-caption)",)),
     ):

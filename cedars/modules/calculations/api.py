@@ -201,8 +201,12 @@ class NewRun(serializers.Serializer):
     )
     filing_validation = serializers.ChoiceField(choices=list(service.FILING_CHECKS), required=False, allow_blank=True)
     filing_year = serializers.IntegerField(required=False, min_value=2000, max_value=2100)
-    include_societal = serializers.BooleanField(default=True)
-    emissions = serializers.BooleanField(default=True)
+    include_societal = serializers.BooleanField(
+        default=True, help_text="Not used: every run prices the societal tests (kept for older calls; to be removed)"
+    )
+    emissions = serializers.BooleanField(
+        default=True, help_text="Not used: every run writes emissions (kept for older calls; to be removed)"
+    )
     preflight_only = serializers.BooleanField(default=False, help_text="Check the inputs only")
     price_what_passes = serializers.BooleanField(
         default=False, help_text="Leave out the records with a format problem (listed on the run) and price the rest"
@@ -302,7 +306,6 @@ PURPOSE_FIELDS = (
     "acc_purpose",
     "filing_validation",
     "filing_year",
-    "include_societal",
     "allocate_statewide",
     "allocation_version",
 )
@@ -346,8 +349,8 @@ def _request(data: dict, user, sent: set | None = None) -> service.RunRequest:
         "allocate_statewide": pick("allocate_statewide", data.get("allocate_statewide")) or None,
         "filing_validation": pick("filing_validation", data.get("filing_validation")) or None,
         "filing_year": pick("filing_year", data.get("filing_year")),
-        "include_societal": bool(pick("include_societal", data["include_societal"])),
-        "emissions": data["emissions"],
+        "include_societal": True,  # always priced (Jake, 2026-12-13): the call's include_societal and emissions are not used
+        "emissions": True,
         "preflight_only": data.get("preflight_only") or None,
         "price_what_passes": data.get("price_what_passes") or None,
         "compare_with": (data.get("compare_with") or "").strip() or None,

@@ -17,7 +17,6 @@ from cedars.core import storage, tables, zipstream
 from cedars.core.templatetags.ui import status_tone
 from cedars.services.accounts import service as access
 from cedars.services.accounts.service import AccessDenied
-from cedars.services.refdata import cost_tests
 from cedars.services.refdata.models import PackVersion
 
 from . import dispatch, drafts, forms, input_templates, jobfiles, purposes, result_views, run_files, service, walkchart
@@ -231,7 +230,10 @@ def new_run(request):
     rerun = _rerun_for(request) if draft is None else None
     offered = {p.key: p for p in forms.runnable(purposes.offered(), releases)}
     default = service.default_release()
-    initial = {"engine": f"{default.release}|recet", "acc_version": "2024", "include_societal": True, "emissions": True}
+    initial = {"engine": f"{default.release}|recet", "acc_version": "2024", "statewide": forms.NOT_ALLOCATED}
+    last = Run.objects.filter(owner=request.user).order_by("-created_at").values_list("output_format", flat=True).first()
+    if last in service.OUTPUT_FORMATS:
+        initial["output_format"] = last  # the person's last choice (Jake, 2026-12-13)
     key = _first_purpose(request.user, offered, rerun)
     if key:
         initial |= forms.purpose_form_values(offered[key].current, default)
@@ -247,7 +249,7 @@ def new_run(request):
         _save_mode(request.user, mode)
         posted = {k: (request.POST.getlist(k) if len(request.POST.getlist(k)) > 1 else request.POST.get(k)) for k in request.POST}
         initial |= {k: v for k, v in posted.items() if k not in ("csrfmiddlewaretoken", "switch", "mode")}
-        for box in forms.CHECKBOXES + ("components", "emissions", "apply_exclude_from_ce", "portfolio_8760"):
+        for box in forms.CHECKBOXES + ("components", "apply_exclude_from_ce", "portfolio_8760", "price_what_passes"):
             initial[box] = box in request.POST
     bound = request.method == "POST" and not switch
     form = forms.NewRunForm(
@@ -292,30 +294,10 @@ def new_run(request):
             "unserved": dispatch.unserved(releases),
             "worker_minutes": settings.HEALTH["worker_seen"],
             "input_templates": _input_template_links(releases),
-            "cost_test_sets": _cost_test_sets(),
+            "excel_max": service.excel_max_measures(),
             "acc_table": service.acc_table(releases),
         },
     )
-
-
-def _cost_test_sets() -> list[dict]:
-    """New run's "What each cost-test set prices": every registered set not withdrawn, with its program years and the tests it writes."""
-    out = []
-    packs = PackVersion.objects.filter(kind=PackVersion.Kind.COST_TESTS).exclude(status=PackVersion.Status.WITHDRAWN)
-    for p in packs.order_by("label", "-registered_at"):
-        h = cost_tests.header(p)
-        headline = set(h.get("headline") or ())
-        out.append(
-            {
-                "id": p.label,
-                "version": p.version,
-                "label": h.get("label", ""),
-                "status": p.get_status_display(),
-                "years": cost_tests.years_text(p),
-                "tests": [{"id": t, "label": label, "headline": t in headline} for t, label in (h.get("tests") or {}).items()],
-            }
-        )
-    return out
 
 
 def _template_accs(releases) -> list[str]:

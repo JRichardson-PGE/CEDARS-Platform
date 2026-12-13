@@ -85,7 +85,7 @@ def purpose_edit(request, key=None):
         adding=p is None,
         correcting=p is not None and p.past_due,
         releases=releases,
-        initial=purpose_initial(p) if p else {"position": 100, "include_societal": True},
+        initial=purpose_initial(p) if p else {"position": 100},
     )
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data

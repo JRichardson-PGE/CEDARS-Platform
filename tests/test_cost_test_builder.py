@@ -596,8 +596,8 @@ def test_new_run_prices_one_of_my_sets_as_its_file(tmp_path, analyst, release): 
     c = Client()
     sign_in(c, analyst)
     page = c.get("/calculations/new/").content.decode()
-    assert 'name="cost_test_build"' in page and "EE-2026-mine v1 (Mine)" in page
-    r = post_new(c, tmp_path, cost_test_build=str(b.pk))
+    assert f'value="build:{b.pk}"' in page and "EE-2026-mine v1 (Mine)" in page
+    r = post_new(c, tmp_path, cost_test=f"build:{b.pk}")
     assert r.status_code == 302, r.content.decode()[:2000]
     run = Run.objects.get()
     data = builder.to_yaml(b.data)
@@ -605,7 +605,7 @@ def test_new_run_prices_one_of_my_sets_as_its_file(tmp_path, analyst, release): 
     assert storage_bytes(run.inputs["cost_tests"]["key"]) == data
     assert "from the set builder" in c.get(f"/calculations/runs/{run.pk}/").content.decode()
     builder.put_test(analyst, b, None, jst(id="BAD", pricing="nope"))
-    r = post_new(c, tmp_path, cost_test_build=str(b.pk))
+    r = post_new(c, tmp_path, cost_test=f"build:{b.pk}")
     assert r.status_code == 200 and "fix them on its Review step" in r.content.decode()
     assert Run.objects.count() == 1
 

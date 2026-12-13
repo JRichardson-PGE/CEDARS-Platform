@@ -29,7 +29,7 @@ calculations/new:
   title: Starting a run
   guide:
     - >-
-      Basic asks for three things: the run purpose, the job file and, if you like, a name. A run purpose is a set of settings the CPUC
+      Basic asks for the run purpose, the job file, the output files' format and, if you like, a name. A run purpose is a set of settings the CPUC
       keeps for one kind of run (a year's claims, a budget filing): the engine, the ACC, market effects, the filing checks, the cost-test
       set and statewide allocation. This run will use, below the job, says what the run will be priced with.
     - >-
@@ -58,6 +58,10 @@ calculations/new:
     - Basic and Advanced, at the top, switch how much of the page is shown. The page opens in the one you used last.
     - Choosing a job zip lists the files in it as the run will read them, before anything is sent, with the nearest name for a file it
       does not take and the settings RunOptions sets.
+    - >-
+      Output files starts at the format of your last run. A job with more measures than Excel holds is written as CSV in zip files; the
+      page switches the choice when it can count them, and the run's page says so when the server does.
+    - Every run prices the societal tests (SCB and SCH) and writes its emissions; there is no switch for either.
     - The i button beside an option's name explains it. Press it (or rest the mouse on it) to read the text; Escape or a click elsewhere
       closes it.
     - >-
@@ -75,9 +79,14 @@ calculations/new:
     - First Year and Market effects are CET's own settings; Price each ACC component separately and Combined 8,760 electric load profile add
       ReCET's own outputs (a CET replica takes neither, nor an ACC comparison).
     - Priced for flags records whose ACC does not apply to their program year for claims or one named budget filing; any filing does not check the ACC.
-    - What each cost-test set prices, under Advanced, lists the registered sets, their program years and the tests each writes. An
-      analysis run may instead take one of your own sets from the set builder (Or one of my cost-test sets) or a CostTests.yaml in the
-      job zip (never a filing, or a run with filing checks or Priced for).
+    - >-
+      Advanced has two groups: settings that affect the calculation method (they change the numbers) and settings that affect outputs
+      (they add or shape files). Cost-test set lists the published sets, then drafts and your own sets from the set builder (analysis
+      only); a filing purpose lists only the published ones, and the line under it names the chosen set's tests. A CostTests.yaml in
+      the job zip is chosen for you: the run is then an analysis run, so its filing checks are off, and This run will use says so.
+    - >-
+      Statewide program allocation is one choice: don't allocate, allocate with the most recent confirmed factors for the job's program
+      year, or allocate with a confirmed version you name.
     - Left blank, the run's name is the job file's (or draft's) name and its ACC. A large upload shows how much has been sent.
   see: calculations
   tour:
@@ -87,8 +96,8 @@ calculations/new:
     - target: "#the-job"
       title: The run
       text: >-
-        The run purpose, the job's .zip or workbook and a name (left blank, the job file's name). The page says when no worker is running
-        a release.
+        The run purpose, a name (left blank, the job file's name), the job's .zip or workbook and the output files' format. The page says
+        when no worker is running a release.
     - target: "#input-templates"
       title: Templates
       text: >-
@@ -105,8 +114,9 @@ calculations/new:
     - target: "#advanced"
       title: Advanced
       text: >-
-        Every setting: the engine and ACC, a comparison with another ACC, Priced for, the cost-test set, ReCET's optional input files,
-        statewide allocation, filing checks, emissions, the combined 8,760 profile and the output files.
+        Every setting, in two groups: what affects the calculation method (the engine, the ACC, the First Year, market effects, the
+        cost-test set, statewide allocation) and what affects the outputs (a comparison with another ACC, filing checks, the output
+        template, the combined 8,760 profile, ACC components).
       optional: true
 calculations/run:
   title: A run
@@ -563,7 +573,7 @@ calculations/purposes:
   title: Run purposes
   guide:
     - A run purpose is a standard run, such as one year's claims or a budget filing. It sets the engine release, the ACC, market effects,
-      what the run is priced for, the CEDARS filing checks, the cost-test set, the societal test and whether statewide programs are
+      what the run is priced for, the CEDARS filing checks, the cost-test set and whether statewide programs are
       allocated to the IOUs. Every purpose uses the earliest claim year in the job as its First Year.
     - A run that changes any of its purpose's settings is Custom, and its page names the settings it changed.
     - CPUC system administrators keep this list. A change to a purpose's settings is a new version with a reason; a run records the
