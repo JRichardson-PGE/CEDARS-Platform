@@ -132,7 +132,6 @@ def test_new_run_and_the_api_take_optional_files(tmp_path, analyst, pge, release
         "/calculations/new/",
         {
             "name": "With parameters",
-            "run_for": "PGE",
             "job": SimpleUploadedFile("job.zip", with_files(tmp_path, {"Programs.csv": PROGRAMS}).read_bytes()),
             "run_parameters": SimpleUploadedFile("params.csv", RUN_PARAMETERS.encode()),
             "engine": f"{release.release}|recet",

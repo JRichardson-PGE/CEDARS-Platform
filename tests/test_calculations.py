@@ -485,7 +485,6 @@ def test_new_run_page_starts_a_run(tmp_path, signed_in, analyst, release):
         "/calculations/new/",
         {
             "name": "Q1 claims",
-            "run_for": "PGE",
             "job": upload,
             "engine": "0.1.78|recet",
             "acc_version": "2024",
@@ -508,7 +507,7 @@ def test_new_run_shows_the_reason_a_run_is_refused(tmp_path, signed_in, analyst,
     upload = SimpleUploadedFile("job.zip", job_zip(tmp_path, extra={"x.txt": "x"}).read_bytes())
     r = signed_in(analyst).post(
         "/calculations/new/",
-        {"name": "x", "run_for": "PGE", "job": upload, "engine": "0.1.78|recet", "acc_version": "2024", "output_format": "csv.zip"},
+        {"name": "x", "job": upload, "engine": "0.1.78|recet", "acc_version": "2024", "output_format": "csv.zip"},
     )
     assert r.status_code == 200 and "it also has x.txt" in r.content.decode() and not Run.objects.exists()
 
@@ -834,7 +833,7 @@ def test_new_run_for_only_me_is_the_users_own(tmp_path, signed_in, analyst, rele
     upload = SimpleUploadedFile("job.zip", job_zip(tmp_path).read_bytes(), content_type="application/zip")
     r = signed_in(analyst).post(
         "/calculations/new/",
-        {"name": "mine", "run_for": "", "job": upload, "engine": "0.1.78|recet", "acc_version": "2024", "output_format": "csv.zip"},
+        {"name": "mine", "job": upload, "engine": "0.1.78|recet", "acc_version": "2024", "output_format": "csv.zip"},
     )
     run = Run.objects.get()
     assert r.status_code == 302 and run.organisation is None and run.owner == analyst

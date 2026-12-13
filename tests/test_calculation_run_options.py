@@ -9,8 +9,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils.html import escape
 
-from cedars.modules.calculations import dispatch, service, views
-from cedars.modules.calculations.models import Run
+from cedars.modules.calculations import dispatch, forms, purposes, service, views
+from cedars.modules.calculations.models import NewRunMode, Run
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import service as refdata
 
@@ -31,7 +31,6 @@ def web(analyst):  # noqa: F811
 def post_new(web, tmp_path, **fields):
     data = {
         "name": "options",
-        "run_for": "PGE",
         "job": SimpleUploadedFile("job.zip", job_zip(tmp_path).read_bytes(), content_type="application/zip"),
         "engine": "0.1.78|recet",
         "acc_version": "2024",
@@ -221,17 +220,22 @@ def _section(page, start, end):
     return page[page.index(start) : page.index(end, page.index(start))]
 
 
-def test_the_job_holds_the_seven_options_and_the_rest_is_folded_away(web, tmp_path, release):  # noqa: F811
-    """Jake, 2026-11-06: The job holds name, run for, job file, engine, ACC, First Year and market effects; every other option is
-    under Advanced options, folded away by default."""
+def test_basic_asks_for_the_purpose_the_job_and_a_name_and_advanced_holds_the_rest(web, tmp_path, release):  # noqa: F811
+    """Jake, 2026-12-12: Basic shows the run purpose, the job file and the run's name; every other setting is under Advanced, hidden
+    until the switch shows it. Run for is gone: every run started here is the starter's own."""
     page = web.get("/calculations/new/").content.decode()
     job = _section(page, 'id="the-job"', "</fieldset>")
-    for name in ("name", "run_for", "job", "engine", "acc_version", "base_year", "market_effects"):
+    for name in ("purpose", "name", "job"):
         assert f'name="{name}"' in job, name
-    assert job.count("<select") + job.count("<input") == 7
-    assert '<details id="advanced-options" class="advanced-options">' in page  # closed
-    advanced = _section(page, 'id="advanced-options"', '<p id="check-only-help"')
+    assert job.count("<select") + job.count("<input") == 3 and 'name="run_for"' not in page
+    assert '<div id="advanced" class="stack" hidden>' in page
+    assert 'value="basic" formnovalidate aria-pressed="true"' in page
+    advanced = _section(page, 'id="advanced"', '<p class="small" id="stops-note">')
     for name in (
+        "engine",
+        "acc_version",
+        "base_year",
+        "market_effects",
         "compare_with",
         "acc_purpose",
         "cost_test_set",
@@ -247,16 +251,74 @@ def test_the_job_holds_the_seven_options_and_the_rest_is_folded_away(web, tmp_pa
         "cet_outputs",
     ):
         assert f'name="{name}"' in advanced, name
-    assert "not at" not in _section(advanced, "<summary>", "</summary>")
+    # the first claims purpose is chosen, and the box says what the run will use
+    uses = _section(page, 'id="uses"', "</section>")
+    assert "2025 Claims (version 1)" in uses and "2022 ACC" in uses and "Allocated to the IOUs" in uses
 
 
-def test_advanced_options_open_on_an_error_and_count_what_is_set(web, tmp_path, release):  # noqa: F811
-    ticked = {"include_societal": "on", "emissions": "on"}  # as a browser sends the boxes ticked by default
-    html = post_new(web, tmp_path, portfolio_8760="on", profile_years="next year", **ticked).content.decode()
-    assert '<details id="advanced-options" class="advanced-options" open>' in html
-    summary = _section(html, 'id="advanced-options"', "</summary>")
-    assert "(2 not at their defaults, 1 to fix)" in summary  # the combined profile ticked, its years wrong
-    # an error in The job only: the disclosure stays closed, and says what was set inside it
-    html = post_new(web, tmp_path, acc_version="1999", include_societal="on").content.decode()  # Emissions unticked
-    assert '<details id="advanced-options" class="advanced-options">' in html
-    assert "(1 not at its default)" in _section(html, 'id="advanced-options"', "</summary>")
+def test_a_purpose_the_releases_cannot_run_is_not_offered(web, release, cpuc_admin):  # noqa: F811
+    accs = {"recet": ["2024", "2026"], "cet-25.1": ["2024", "2026"]}
+    service.change_release(cpuc_admin, release, calculations=["recet", "cet-25.1"], accs=accs, reason="no 2022 ACC")
+    page = web.get("/calculations/new/").content.decode()
+    assert "2025 Claims" not in page and "2026 Claims (version 1)" in _section(page, 'id="uses"', "</section>")
+    assert "Filing checks never stop it" in page
+
+
+def test_the_switch_works_without_scripts_and_is_kept_for_next_time(web, analyst, tmp_path, release):  # noqa: F811
+    r = web.post("/calculations/new/", {"switch": "advanced", "name": "kept", "purpose": "", "acc_version": "2026", "emissions": "on"})
+    html = r.content.decode()
+    assert r.status_code == 200 and '<div id="advanced" class="stack">' in html and 'value="kept"' in html
+    assert 'value="advanced" formnovalidate aria-pressed="true"' in html and "This field is required" not in html
+    assert NewRunMode.objects.get(user=analyst).mode == "advanced"
+    assert '<div id="advanced" class="stack">' in web.get("/calculations/new/").content.decode()
+    # the page's script saves the switch the same way
+    assert web.post("/calculations/new/mode/", {"mode": "basic"}).json() == {"mode": "basic"}
+    assert web.post("/calculations/new/mode/", {"mode": "expert"}).status_code == 400
+    assert '<div id="advanced" class="stack" hidden>' in web.get("/calculations/new/").content.decode()
+
+
+def _purpose_post(web, tmp_path, version, release, **changes):  # noqa: F811
+    values = forms.purpose_form_values(version, release)
+    data = {k: v for k, v in values.items() if k not in forms.CHECKBOXES}
+    data |= {k: "on" for k in forms.CHECKBOXES if values[k]}
+    data |= {"emissions": "on", "purpose": version.purpose.key, "purpose_shown": version.purpose.key, "mode": "basic"}
+    data |= changes
+    return post_new(web, tmp_path, **data)
+
+
+def _analysis(admin, short, name, **settings):
+    return purposes.add_purpose(
+        admin, key=short, name=name, kind="analysis", settings={"allocate_statewide": False, **settings}, reason="for the test"
+    )
+
+
+def test_a_purpose_sets_the_run_and_a_changed_setting_makes_it_custom(web, tmp_path, release, cpuc_admin):  # noqa: F811
+    p = _analysis(cpuc_admin, "test-analysis", "Test analysis", acc_version="2026", market_effects=0.05)
+    r = _purpose_post(web, tmp_path, p.current, release, name="as set")
+    assert r.status_code == 302, r.content.decode()[:2000]
+    run = Run.objects.get(name="as set")
+    assert run.purpose_version == p.current and run.purpose_changes == [] and run.acc_version == "2026"
+    assert run.settings["market_effects"] == 0.05
+    _purpose_post(web, tmp_path, p.current, release, name="changed", acc_version="2024")
+    run = Run.objects.get(name="changed")
+    assert run.purpose_version == p.current and run.purpose_changes == ["acc_version"] and run.acc_version == "2024"
+    # the person's last purpose is the one New run opens with next time, and the box names it
+    uses = _section(web.get("/calculations/new/").content.decode(), 'id="uses"', "</section>")
+    assert "Test analysis (version 1)" in uses and "2026 ACC" in uses and "Not allocated" in uses
+
+
+def test_a_purpose_chosen_without_scripts_fills_in_what_was_left_as_shown(web, tmp_path, release, cpuc_admin):  # noqa: F811
+    """Without scripts a new choice of purpose does not refill the fields: what the page showed for the first purpose is taken as left
+    alone, so the run takes the chosen purpose's settings."""
+    a = _analysis(cpuc_admin, "first", "First", acc_version="2024")
+    b = _analysis(cpuc_admin, "second", "Second", acc_version="2026")
+    r = _purpose_post(web, tmp_path, a.current, release, name="picked", purpose=b.key)
+    assert r.status_code == 302, r.content.decode()[:2000]
+    run = Run.objects.get(name="picked")
+    assert run.purpose_version == b.current and run.purpose_changes == [] and run.acc_version == "2026"
+
+
+def test_an_error_under_advanced_shows_advanced(web, tmp_path, release):  # noqa: F811
+    html = post_new(web, tmp_path, mode="basic", portfolio_8760="on", profile_years="next year").content.decode()
+    assert '<div id="advanced" class="stack">' in html and "Write the years" in html
+    assert "Custom" in _section(html, 'id="uses"', "</section>")

@@ -40,26 +40,89 @@ def parse_years(text: str) -> list[int]:
 SUPPLIED_FIELDS = ("run_parameters", "profiles_8760", "profiles_gas")
 
 
-def _norm(v) -> str:
-    """A field's value as text for comparing with its default: blank, None and False are the same; a model instance is its key."""
+# New run's fields a run purpose sets (calculations.purposes.FIELDS), by the form's name for each
+PURPOSE_FORM_FIELDS = (
+    "engine",
+    "acc_version",
+    "market_effects",
+    "base_year",
+    "acc_purpose",
+    "filing_validation",
+    "filing_year",
+    "cost_test_set",
+    "include_societal",
+    "allocate_statewide",
+    "allocation_version",
+)
+PURPOSE_KEY = {"engine": "release", **{f: f for f in PURPOSE_FORM_FIELDS if f != "engine"}}
+CHECKBOXES = ("include_societal", "allocate_statewide")
+CUSTOM = ""  # the purpose choice for a run that sets every setting itself
+
+
+def purpose_form_values(version, default_release) -> dict:
+    """A purpose version's settings as New run's fields hold them (a select's value, a box's text, a tick as True or False)."""
+    from . import purposes
+
+    st = purposes.full(version.settings)
+    release = st["release"] or (default_release.release if default_release else "")
+    return {
+        "engine": f"{release}|recet",
+        "acc_version": str(st["acc_version"]),
+        "market_effects": "0.05" if st["market_effects"] else "0",
+        "base_year": "",
+        "acc_purpose": st["acc_purpose"] or "",
+        "filing_validation": st["filing_validation"] or "",
+        "filing_year": str(st["filing_year"] or ""),
+        "cost_test_set": str(st["cost_test_set"] or ""),
+        "include_societal": bool(st["include_societal"]),
+        "allocate_statewide": bool(st["allocate_statewide"]),
+        "allocation_version": str(st["allocation_version"] or ""),
+    }
+
+
+def runnable(purposes, releases) -> list:
+    """The purposes the releases here can run: a purpose whose release or ACC is not offered is not offered either."""
+    releases = list(releases)
+    default = next((r for r in releases if r.default), releases[0] if releases else None)
+    out = []
+    for p in purposes:
+        if p.current is None:
+            continue
+        v = purpose_form_values(p.current, default)
+        release = next((r for r in releases if f"{r.release}|recet" == v["engine"]), None)
+        if release is not None and v["acc_version"] in service.accs_for(release, service.RECET):
+            out.append(p)
+    return out
+
+
+def _text(v) -> str:
+    """A field's value as New run compares it: blank, None and an unticked box are blank; 0.05 and "0.05" are the same."""
     v = getattr(v, "pk", v)
     if v is None or v is False or v == "":
         return ""
-    return "on" if v is True else str(v)
+    if v is True:
+        return "on"
+    try:
+        return f"{float(v):g}"
+    except (TypeError, ValueError):
+        return str(v)
 
 
 class NewRunForm(forms.Form):
-    """New run: the job zip and the settings a person picks. The API takes the same fields."""
+    """New run: the run purpose, the job file and, under Advanced, every setting. A purpose fills in the settings it sets; a setting the
+    person changes wins and makes the run Custom. Every run started here is its starter's own (Jake, 2026-12-12): an organization sees
+    only what goes through the filing modules. The API takes the same settings."""
 
     help_as_info = True  # each field's hint is behind an "i" button beside its label (Jake, 2026-11-09; django/forms/field.html)
 
-    name = forms.CharField(
-        label="Run name",
-        max_length=200,
+    purpose = forms.ChoiceField(
+        label="Run purpose",
         required=False,
-        help_text="e.g. 2028 claims Q1, PG&E. Left blank, the run is named after the job file and its ACC",
+        help_text="A set of settings the CPUC keeps for one kind of run (a year's claims, a budget filing), listed on Reference data, Run "
+        "purposes: the engine, ACC, market effects, filing checks, cost-test set and statewide allocation. Choose Custom to set each one "
+        "yourself under Advanced, for an analysis run",
     )
-    run_for = forms.ChoiceField(label="Run for", help_text="An organization's runs are seen by its members and stay with it")
+    name = forms.CharField(label="Run name (optional)", max_length=200, required=False, help_text="Defaults based on file name")
     job = forms.FileField(
         label="Job file (.zip or .xlsx)",
         help_text=uploads.limit_text(
@@ -183,8 +246,10 @@ class NewRunForm(forms.Form):
         help_text="The measure-level file's columns, in order; the Results tables still use every column",
     )
 
-    def __init__(self, *args, releases=(), organisations=(), user=None, draft=None, rerun=None, **kwargs):
+    def __init__(self, *args, releases=(), user=None, draft=None, rerun=None, purposes=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self.purposes = {p.key: p for p in purposes if p.current is not None}
+        self.fields["purpose"].choices = [(k, p.name) for k, p in self.purposes.items()] + [(CUSTOM, "Custom: choose each setting")]
         self.draft = draft
         self.rerun = rerun
         self.kept = []  # a rerun's stored optional inputs offered again: [(name, label, keep field name)]
@@ -208,9 +273,6 @@ class NewRunForm(forms.Form):
             )
             self.fields["output_template"].queryset = output_templates.visible(user)
             self.fields["output_template"].initial = output_templates.default_for(user)
-        self.organisations = {o.code: o for o in organisations}
-        self.fields["run_for"].choices = [(o.code, o.code) for o in organisations] + [("", "Only me")]
-        self.fields["run_for"].required = False  # "Only me" is the blank value
         engines, accs = [], set()
         for r in releases:
             for calc in r.calculations:
@@ -222,9 +284,122 @@ class NewRunForm(forms.Form):
         self.fields["compare_with"].choices = [("", "No comparison")] + [(a, f"{a} ACC") for a in recet_accs]
         self.fields["acc_purpose"].choices = service.acc_purposes()
         self.releases = {r.release: r for r in releases}
+        self.default_release = next((r for r in releases if r.default), releases[0] if releases else None)
+        self.purposes = {p.key: p for p in runnable(self.purposes.values(), releases)}
+        self.fields["purpose"].choices = [(k, p.name) for k, p in self.purposes.items()] + [(CUSTOM, "Custom: choose each setting")]
+        self.purpose_version = None
+        self.purpose_changes: list[str] = []
 
-    # The job box (Jake, 2026-11-06): what most runs need. Every other field is under Advanced options, folded away.
-    JOB_FIELDS = ("name", "run_for", "job", "engine", "acc_version", "base_year", "market_effects")
+    # Basic (Jake, 2026-12-12): the purpose, the job file and the name. Every other field is under Advanced.
+    JOB_FIELDS = ("purpose", "name", "job")
+
+    def purpose_values(self, key: str) -> dict:
+        """The purpose's settings as the fields hold them; Custom's are the form's own starting values."""
+        p = self.purposes.get(key or "")
+        if p is None:
+            return {f: self.initial.get(f, self.fields[f].initial) for f in PURPOSE_FORM_FIELDS}
+        return purpose_form_values(p.current, self.default_release)
+
+    def purposes_json(self) -> dict:
+        """What the page's script needs to fill the settings in when the purpose changes, to tell when the run is Custom and to name
+        the settings changed."""
+        return {
+            "purposes": {
+                k: {"name": p.name, "version": p.current.number, "kind": p.kind, "values": self.purpose_values(k)}
+                for k, p in self.purposes.items()
+            },
+            "fields": list(PURPOSE_FORM_FIELDS),
+            "labels": {f: str(self.fields[f].label).removesuffix(" (optional)") for f in PURPOSE_FORM_FIELDS},
+        }
+
+    def _field_text(self, name: str) -> str:
+        """A purpose field's value as the page holds it now (posted, or the starting value)."""
+        if self.is_bound:
+            if name in CHECKBOXES:
+                return _text(name in self.data and self.data.get(name) not in ("", "off", "false"))
+            return _text(self.data.get(name, ""))
+        return _text(self[name].value())
+
+    def changed_from(self, key: str) -> list[str]:
+        """The purpose fields the page now holds other values for than purpose `key` sets."""
+        want = self.purpose_values(key)
+        return [f for f in PURPOSE_FORM_FIELDS if self._field_text(f) != _text(want.get(f))]
+
+    def _words(self, name: str) -> str:
+        bf = self[name]
+        value = bf.value()
+        if name in CHECKBOXES:
+            return "On" if value else "Off"
+        if name == "base_year":
+            return str(value) if value else "The earliest claim year in the job"
+        for k, label in bf.field.choices:
+            if _text(getattr(k, "value", k)) == _text(value):
+                return str(label)
+        return str(value or "")
+
+    def uses(self) -> dict:
+        """The "This run will use" box: the purpose (or Custom), what the run will be priced with, and the settings changed."""
+        key = self["purpose"].value() or CUSTOM
+        p = self.purposes.get(key)
+        changed = self.changed_from(key) if p else []
+        if self.cost_test_build_or_file():
+            changed.append("cost_test_set")
+        if p is None:
+            title = "Custom"
+        elif changed:
+            title = f"Custom (from {p.name})"
+        else:
+            title = f"{p.name} (version {p.current.number})"
+        statewide = "Not allocated"
+        if self._field_text("allocate_statewide"):
+            newest = "newest confirmed factors for the job's year"
+            statewide = "Allocated to the IOUs, " + (
+                self._words("allocation_version") if self._field_text("allocation_version") else newest
+            )
+        rows = [
+            ("Engine", self._words("engine")),
+            ("ACC", self._words("acc_version")),
+            ("Market effects", self._words("market_effects")),
+            ("First Year", self._words("base_year")),
+            ("Filing checks", self._words("filing_validation")),
+            ("Cost-test set", "Your own set" if self.cost_test_build_or_file() else self._words("cost_test_set")),
+            ("Statewide programs", statewide),
+        ]
+        labels = [str(self.fields[f].label).removesuffix(" (optional)") for f in dict.fromkeys(changed)]
+        return {"title": title, "rows": rows, "changed": labels, "custom": p is None or bool(changed)}
+
+    def cost_test_build_or_file(self) -> bool:
+        return bool(self.is_bound and (self.data.get("cost_test_build") or (self.files or {}).get("cost_tests_file")))
+
+    def _apply_purpose(self, data: dict) -> None:
+        """Fill in the purpose's settings for the fields the person did not change, and note those changed. Changed means the page
+        sent another value than it was filled in with (`purpose_shown`, the purpose whose settings the page showed: without scripts a
+        new choice of purpose does not refill the fields, so a value left as it was filled in is never taken for a change)."""
+        key = data.get("purpose") or CUSTOM
+        p = self.purposes.get(key)
+        if p is None:
+            return
+        shown_key = self.data.get("purpose_shown", key)
+        shown = self.purpose_values(shown_key if shown_key in self.purposes or shown_key == CUSTOM else key)
+        mine = purpose_form_values(p.current, self.default_release)
+        chosen = [f for f in PURPOSE_FORM_FIELDS if self._field_text(f) != _text(shown.get(f))]
+        for f in PURPOSE_FORM_FIELDS:
+            if f in chosen:
+                continue
+            v = mine[f]
+            if f == "market_effects":
+                v = float(v)
+            elif f in ("base_year", "filing_year"):
+                v = int(v) if v else None
+            elif f == "cost_test_set":
+                v = PackVersion.objects.filter(pk=v).first() if v else None
+            elif f == "allocation_version":
+                v = AllocationVersion.objects.filter(pk=v).first() if v else None
+            data[f] = v
+        self.purpose_version = p.current
+        self.purpose_changes = [PURPOSE_KEY[f] for f in chosen if self._field_text(f) != _text(mine[f])]
+        if self.cost_test_build_or_file() and "cost_test_set" not in self.purpose_changes:
+            self.purpose_changes.append("cost_test_set")
 
     def _advanced(self):
         return [f for f in self if f.name not in self.JOB_FIELDS]
@@ -235,28 +410,17 @@ class NewRunForm(forms.Form):
         return [f.name for f in self._advanced() if f.errors] if self.is_bound else []
 
     @property
-    def advanced_changed(self) -> list[str]:
-        """The Advanced options fields not at their defaults (a rerun's own settings, or what was sent with an error elsewhere), named
-        on the disclosure's summary so nothing set is folded away without a word. File fields are left out: a browser never fills one."""
-        out = []
-        for f in self._advanced():
-            if isinstance(f.field, forms.FileField):
-                continue
-            if _norm(f.value()) != _norm(f.field.initial):
-                out.append(f.name)
-        return out
-
-    @property
     def advanced_open(self) -> bool:
         return bool(self.advanced_errors)
 
     def clean(self):
         data = super().clean()
+        self._apply_purpose(data)
         engine = data.get("engine", "")
         release, _, calc = engine.partition("|")
         data["release"] = self.releases.get(release)
         data["calculation"] = calc
-        data["organisation"] = self.organisations.get(data.get("run_for") or "")
+        data["organisation"] = None  # every run started here is its starter's own (Jake, 2026-12-12)
         if data.get("compare_with") and data.get("compare_with") == data.get("acc_version"):
             self.add_error("compare_with", "Choose an ACC other than the run's own, or no comparison.")
         try:
@@ -305,6 +469,8 @@ class NewRunForm(forms.Form):
             cost_tests_file=d.get("cost_tests_file") or self._build_file(d.get("cost_test_build")),
             cost_test_build=d.get("cost_test_build"),
             supplied={n: d.get(n) for n in SUPPLIED_FIELDS if d.get(n)},
+            purpose_version=self.purpose_version,
+            purpose_changes=tuple(self.purpose_changes),
         )
 
     @staticmethod
@@ -329,15 +495,15 @@ def rerun_initial(run) -> dict:
     st = run.settings or {}
     initial = {
         "name": f"{run.name} (rerun)"[:200],
-        "run_for": run.organisation.code if run.organisation else "",
         "engine": f"{run.engine_release}|{run.calculation}",
         "acc_version": run.acc_version,
         "output_format": run.output_format,
         "include_societal": st.get("include_societal", True),
         "emissions": st.get("emissions", True),
         "allocation_version": run.allocation_version_id,
+        "market_effects": "0.05" if st.get("market_effects") else "0",
     }
-    for k in ("acc_purpose", "allocate_statewide", "filing_validation", "filing_year"):
+    for k in ("acc_purpose", "allocate_statewide", "filing_validation", "filing_year", "base_year"):
         if st.get(k) is not None:
             initial[k] = st[k]
     return initial

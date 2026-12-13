@@ -29,9 +29,6 @@ SYMBOL = {"error": "✕", "warning": "!", "info": "i"}
 
 class NewDraftForm(djforms.Form):
     name = djforms.CharField(label="Name", max_length=200, help_text="e.g. Lighting retrofit, 2028")
-    run_for = djforms.ChoiceField(
-        label="For", required=False, help_text="An organization's drafts are shared with its members who may start runs"
-    )
     start = djforms.ChoiceField(
         label="Start from",
         choices=[("upload", "A job file I upload"), ("blank", "A new job (the template's example rows)")],
@@ -45,16 +42,11 @@ class NewDraftForm(djforms.Form):
         validators=[uploads.check_size],
     )
 
-    def __init__(self, *args, organisations=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        self.organisations = {o.code: o for o in organisations}
-        self.fields["run_for"].choices = [(o.code, o.code) for o in organisations] + [("", "Only me")]
-
     def clean(self):
         data = super().clean()
         if data.get("start") == "upload" and not data.get("job"):
             self.add_error("job", "Choose the job file, or start from a new job.")
-        data["organisation"] = self.organisations.get(data.get("run_for") or "")
+        data["organisation"] = None  # a new draft is its maker's own (Jake, 2026-12-12)
         return data
 
 
@@ -114,11 +106,7 @@ def _table(request) -> str:
 def draft_list(request):
     if drafts.engine() is None:
         return _no_engine(request)
-    orgs = [o for o in request.user_organisations if service.can_submit(request.user, o)]
-    if request.organisation in orgs:
-        orgs.remove(request.organisation)
-        orgs.insert(0, request.organisation)
-    form = NewDraftForm(request.POST or None, request.FILES or None, organisations=orgs)
+    form = NewDraftForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:

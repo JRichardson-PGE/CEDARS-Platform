@@ -1,7 +1,7 @@
-"""The calculation job API: start a run from a job zip, follow it, stop it and fetch its
-files, as the New run and run pages do. A call acts for one organization, the API token's (or the session's active one); a run made
-with `personal` set, or with a token that has no organization, is the caller's own and seen only by them. The service checks the
-request exactly as it checks New run, so a run started here is the same record, job spec and audit trail."""
+"""The calculation job API: start a run from a job zip, follow it, stop it and fetch its files, as the New run and run pages do.
+A run started here is the caller's own and seen only by them (Jake, 2026-12-12: an organization sees only what goes through the
+filing modules); the organization's earlier runs stay readable with calculations.read. The service checks the request exactly as it
+checks New run, so a run started here is the same record, job spec and audit trail."""
 
 from pathlib import PurePosixPath
 
@@ -15,7 +15,6 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from cedars.core import api, storage, uploads
-from cedars.services.accounts import permissions as perms
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.registry.models import AllocationVersion
 
@@ -170,7 +169,9 @@ class NewRun(serializers.Serializer):
     name = serializers.CharField(
         max_length=200, required=False, allow_blank=True, help_text="Left out, the job file's name and the ACC, e.g. claims · 2024 ACC"
     )
-    personal = serializers.BooleanField(default=False, help_text="The caller's own run, not the organization's")
+    personal = serializers.BooleanField(
+        default=True, help_text="No longer used: every run started through the API is the caller's own. Accepted and ignored"
+    )
     release = serializers.CharField(required=False, help_text="A ReCET release from /engines; the default release when left out")
     calculation = serializers.CharField(default=service.RECET, help_text="recet, or a CET replica such as cet-25.1")
     run_purpose = serializers.CharField(
@@ -456,14 +457,10 @@ def _start(request):
     form = NewRun(data=request.data)
     form.is_valid(raise_exception=True)
     data = form.validated_data
-    org = None if data["personal"] else api.organisation(request)
-    if org is None:
-        if not _personal_allowed(request):
-            raise PermissionDenied("This token cannot start your own runs; it needs the calculations module.")
-    elif not api.allowed(request, "calculations.submit"):
-        raise PermissionDenied(f"This call needs the {perms.label('calculations.submit')} permission (calculations.submit) in {org.code}.")
+    if not _personal_allowed(request):
+        raise PermissionDenied("This token cannot start your own runs; it needs the calculations module.")
     try:
-        run = service.create_run_from_upload(request.user, org, _request(data, request.user, set(request.data)), data["job"])
+        run = service.create_run_from_upload(request.user, None, _request(data, request.user, set(request.data)), data["job"])
     except AccessDenied as e:
         return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
     body = run_json(request, run)

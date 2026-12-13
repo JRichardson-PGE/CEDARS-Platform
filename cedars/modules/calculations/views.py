@@ -23,7 +23,7 @@ from cedars.services.refdata.models import PackVersion
 from . import dispatch, drafts, forms, input_templates, purposes, result_views, run_files, service, walkchart
 from . import results as results_mod
 from . import walkthrough as walk
-from .models import EngineRelease, InputDraft, Run
+from .models import EngineRelease, InputDraft, NewRunMode, Run
 
 PER_PAGE = 50
 STAGES = {
@@ -181,58 +181,109 @@ def runs(request):
     )
 
 
-def _submittable(user, organisations):
-    return [o for o in organisations if service.can_submit(user, o)]
+def _first_purpose(user, offered: dict, rerun=None) -> str:
+    """The purpose New run opens with: a rerun's own (Custom when it had none or it is no longer offered); else the one the person's
+    last run used, if still offered; else the first claims purpose; else the first offered; else Custom."""
+    if rerun is not None:
+        key = rerun.purpose_version.purpose.key if rerun.purpose_version_id else forms.CUSTOM
+        return key if key in offered else forms.CUSTOM
+    last = (
+        Run.objects.filter(owner=user, purpose_version__isnull=False)
+        .order_by("-created_at")
+        .values_list("purpose_version__purpose__key", flat=True)
+        .first()
+    )
+    if last in offered:
+        return last
+    claims = [k for k, p in offered.items() if p.kind == "claims"]
+    return (claims or list(offered) or [forms.CUSTOM])[0]
+
+
+def _mode(user) -> str:
+    m = NewRunMode.objects.filter(user=user).values_list("mode", flat=True).first()
+    return m or NewRunMode.Mode.BASIC
+
+
+def _save_mode(user, mode: str) -> None:
+    if mode in NewRunMode.Mode.values:
+        NewRunMode.objects.update_or_create(user=user, defaults={"mode": mode})
+
+
+@login_required
+@require_POST
+def new_run_mode(request):
+    """The page's Basic / Advanced switch, saved as the person's choice for next time (sent by the page's script)."""
+    mode = request.POST.get("mode", "")
+    if mode not in NewRunMode.Mode.values:
+        return JsonResponse({"detail": "mode is basic or advanced"}, status=400)
+    _save_mode(request.user, mode)
+    return JsonResponse({"mode": mode})
 
 
 @login_required
 def new_run(request):
+    """New run (Jake, 2026-12-12): Basic asks for the run purpose, the job file and a name; Advanced shows every setting, filled in from
+    the purpose. Every run started here is its starter's own."""
     releases = list(service.releases())
     if not releases:
         return render(request, "calculations/new.html", {"form": None})
     draft = _draft_for(request)
     rerun = _rerun_for(request) if draft is None else None
-    orgs = _submittable(request.user, request.user_organisations)
-    first = draft.organisation if draft is not None else rerun.organisation if rerun is not None else request.organisation
-    if first in orgs:
-        orgs.remove(first)
-        orgs.insert(0, first)
+    offered = {p.key: p for p in forms.runnable(purposes.offered(), releases)}
     default = service.default_release()
     initial = {"engine": f"{default.release}|recet", "acc_version": "2024", "include_societal": True, "emissions": True}
+    key = _first_purpose(request.user, offered, rerun)
+    if key:
+        initial |= forms.purpose_form_values(offered[key].current, default)
+    initial["purpose"] = key
     if draft is not None:
-        initial |= {"name": draft.name, "run_for": draft.organisation.code if draft.organisation else ""}
+        initial["name"] = draft.name
     if rerun is not None:
         initial |= forms.rerun_initial(rerun)
+    mode = request.GET.get("mode") if request.GET.get("mode") in NewRunMode.Mode.values else _mode(request.user)  # ?mode= links
+    switch = request.method == "POST" and request.POST.get("switch") in NewRunMode.Mode.values
+    if switch:  # the switch without scripts: show the page again in the other mode, with what was filled in
+        mode = request.POST["switch"]
+        _save_mode(request.user, mode)
+        posted = {k: (request.POST.getlist(k) if len(request.POST.getlist(k)) > 1 else request.POST.get(k)) for k in request.POST}
+        initial |= {k: v for k, v in posted.items() if k not in ("csrfmiddlewaretoken", "switch", "mode")}
+        for box in forms.CHECKBOXES + ("components", "emissions", "apply_exclude_from_ce", "portfolio_8760"):
+            initial[box] = box in request.POST
+    bound = request.method == "POST" and not switch
     form = forms.NewRunForm(
-        request.POST or None,
-        request.FILES or None,
+        request.POST if bound else None,
+        request.FILES if bound else None,
         releases=releases,
-        organisations=orgs,
         user=request.user,
         draft=draft,
         rerun=rerun,
+        purposes=offered.values(),
         initial=initial,
     )
-    if request.method == "POST" and form.is_valid():
+    if bound:
+        mode = request.POST.get("mode") if request.POST.get("mode") in NewRunMode.Mode.values else mode
+    if bound and form.is_valid():
         try:
             if draft is not None:
-                run = drafts.start_run(request.user, form.cleaned_data["organisation"], form.run_request(), draft)
+                run = drafts.start_run(request.user, None, form.run_request(), draft)
             elif rerun is not None:
                 run = _start_rerun(request, form, rerun)
             else:
-                run = service.create_run_from_upload(
-                    request.user, form.cleaned_data["organisation"], form.run_request(), form.cleaned_data["job"]
-                )
+                run = service.create_run_from_upload(request.user, None, form.run_request(), form.cleaned_data["job"])
         except (AccessDenied, drafts.NoEngine) as e:
             form.add_error(None, str(e))
         else:
             messages.success(request, f"{run.name} is queued{' (inputs check only)' if run.settings.get('preflight_only') else ''}.")
             return redirect("calculations:run", pk=run.pk)
+    if form.advanced_errors or (not bound and not switch and rerun is not None and rerun.purpose_changes):
+        mode = NewRunMode.Mode.ADVANCED  # a setting to fix, or a rerun of a run that changed its purpose's settings, is in view
     return render(
         request,
         "calculations/new.html",
         {
             "form": form,
+            "mode": mode,
+            "uses": form.uses(),
             "releases": releases,
             "service": service,
             "draft": draft,
@@ -428,7 +479,7 @@ def delete(request, pk):
     run = _run_or_404(request, pk)
     if request.method == "GET":
         if not _can_delete(request.user, run):
-            messages.error(request, "Only your own ended runs (for Only me) can be deleted.")
+            messages.error(request, "Only your own ended runs can be deleted.")
             return redirect("calculations:run", pk=run.pk)
         files = service.output_files(run)
         return render(request, "calculations/run_delete.html", {"run": run, "files": len(files)})

@@ -1,7 +1,7 @@
 {
   "faq": {
     "release": "0.2.0",
-    "sha256": "efd9412901e8e65cf2c17e4a7374c8356777949a9f738964c52d3340587c7db5"
+    "sha256": "b041260b9b185077ee2b778be18b0fe0d66d164126bdac82678ee9a3e3225145"
   },
   "guide:accessibility": {
     "release": "0.2.0",
@@ -17,7 +17,7 @@
   },
   "guide:calculations": {
     "release": "0.2.0",
-    "sha256": "82a37a5c01ac91191c232cd25de47b3ad4b88ab6c35e132ab071ded1ff895fca"
+    "sha256": "294ee0e4b2e3ab4e7d0fa5e6bc0a4e30bbb84082f013b3ab33ed42d84ab0f23c"
   },
   "guide:claims": {
     "release": "0.2.0",

@@ -363,8 +363,9 @@ topics:
         q: Who can see my calculation runs?
         a:
           - >-
-            You choose when you start it: a run for yourself is yours alone; a run for an organization is seen by that
-            organization's members and stays with it. A run that prices a filing belongs to the filing's organization.
+            A run you start on New run, from Edit inputs or through the job API is yours alone. A run that prices a filing
+            belongs to the filing's organization and is seen by its members. Runs made for an organization before December 2026
+            stay with it.
         tags: [privacy, runs, organization, sharing]
         guide: calculations
 

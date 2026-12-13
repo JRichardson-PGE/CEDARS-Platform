@@ -37,14 +37,15 @@ def test_start_follow_and_download_a_run(key, release, worker, tmp_path, analyst
     r = start(key, tmp_path)
     assert r.status_code == 201, r.content
     body = r.json()
-    assert body["status"] == "queued" and body["organisation"] == "PGE" and body["owner"] == "analyst@pge.example.org"
+    # every run started here is the caller's own (Jake, 2026-12-12), whatever organization the token acts for
+    assert body["status"] == "queued" and body["organisation"] is None and body["owner"] == "analyst@pge.example.org"
     assert body["engine"] == {"release": "0.1.78", "calculation": "recet"} and body["acc"] == "2024" and body["measures"] == 3
     assert body["queue_position"] == 1 and body["estimate"]["done_in"] > 0 and body["files"] == []
     assert r["Location"] == body["url"]
     run = Run.objects.get()
     assert run.settings == {"include_societal": True, "emissions": True}
     e = AuditEvent.objects.get(action="calculation_run.queued")
-    assert e.assurance == "token" and e.actor == analyst and e.organisation == pge
+    assert e.assurance == "token" and e.actor == analyst and e.organisation == pge  # the organization the token acts for
 
     dispatch.run_local(dispatch.claim_next("test"), poll=0.05)
     body = Client().get(f"/api/v1/calculations/runs/{run.pk}", **bearer(key)).json()
@@ -97,8 +98,10 @@ def test_personal_runs(analyst, release, tmp_path, key):  # noqa: F811
     assert r.status_code == 201 and r.json()["organisation"] is None
     r = start(key, tmp_path, personal="true")
     assert r.status_code == 201 and r.json()["organisation"] is None
+    r = start(key, tmp_path, personal="false")  # no longer used: accepted and ignored
+    assert r.status_code == 201 and r.json()["organisation"] is None
     # an organization token also sees the caller's own runs
-    assert Client().get("/api/v1/calculations/runs", **bearer(key)).json()["count"] == 2
+    assert Client().get("/api/v1/calculations/runs", **bearer(key)).json()["count"] == 3
 
 
 def test_stop_a_queued_run(key, release, tmp_path):  # noqa: F811

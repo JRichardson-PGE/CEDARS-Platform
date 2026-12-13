@@ -9,7 +9,7 @@ calculations/runs:
     - A run is yours alone or your organization's, as you choose when you start it. Runs a filing starts (budgets, claims, monthly
       reports) are listed here too.
   how:
-    - New run starts one: upload the job zip or workbook, choose the ACC and who the run is for.
+    - New run starts one of your own: choose the run purpose and upload the job zip or workbook.
     - Output templates choose the columns a run writes. Open a run for its status, files and results.
     - Under each run's name are its settings (what differs from New run's defaults, the cost-test set and the output format) and,
       once it has ended, the day retention deletes it. An input check (Check the inputs only) is tagged so. Run time is how long the
@@ -28,30 +28,38 @@ calculations/runs:
 calculations/new:
   title: Starting a run
   guide:
+    - >-
+      Basic asks for three things: the run purpose, the job file and, if you like, a name. A run purpose is a set of settings the CPUC
+      keeps for one kind of run (a year's claims, a budget filing): the engine, the ACC, market effects, the filing checks, the cost-test
+      set and statewide allocation. This run will use, below the job, says what the run will be priced with.
+    - >-
+      Advanced shows every setting, filled in from the purpose. Change one and the run becomes Custom (from the purpose), and the box
+      names what changed; the run's page says so too. Choose Custom as the purpose to set each one yourself, for an analysis run.
+    - Every run started here is your own. An organization sees only what goes through the filing modules.
     - From a run's page, Rerun with different settings opens this page filled in from that run, using its job file and the optional input
       files you keep ticked unless you upload others.
     - Upload the job as one .zip holding Measure.csv and, optionally, ProgramCost.csv, or as ReCET's job workbook (.xlsx), or run a
       draft you are editing in Edit inputs.
     - >-
-      ReCET's optional input files (run parameters, 8,760 electric profiles, gas monthly profiles) can be uploaded under Advanced options,
+      ReCET's optional input files (run parameters, 8,760 electric profiles, gas monthly profiles) can be uploaded under Advanced,
       Optional input files, put in the job zip (RunParameters.csv, Profiles8760.csv, GasProfiles.csv, or .parquet), or given as sheets of the workbook; a
       file uploaded on its own wins over the same table in the zip or workbook. A job's own program metadata (Programs) and statewide
       factors (SWAllocation) are not used: the program registry and the allocation version take their place, and the run's page says
       so. A CET replica takes none of the optional files.
     - >-
-      The job box holds what most runs need: a name, who the run is for, the job file, the calculation engine, the ACC, the First
-      Year and market effects. Everything else is under Advanced options, folded away; left as it is, the run takes the engine's
-      defaults. The run is queued, the run page shows its progress, and its files and results when it ends.
+      A problem with the job's format stops the run before it is priced. Filing checks never stop it: what they find is listed on the
+      run's page. The run is queued, the run page shows its progress, and its files and results when it ends.
     - A CET replica prices the job exactly as that CET release did, its errors included, for comparison and history only. It is never used
       for a filing.
   how:
+    - Basic and Advanced, at the top, switch how much of the page is shown. The page opens in the one you used last.
     - The i button beside an option's name explains it. Press it (or rest the mouse on it) to read the text; Escape or a click elsewhere
       closes it.
     - Templates to download, at the top, gives the engine's own job workbook, Measure.csv header and optional-file templates.
     - Check the inputs only runs the input check without pricing, to see the findings first.
-    - Advanced options opens with Enter or Space (or a click). Its heading says how many of its settings are not at their defaults (a
-      rerun's own settings), and it opens by itself when one of them needs fixing.
-    - Which ACCs each engine has, in The job, lists the ACCs each release can price on. Which ACC applies to my filing? lists each ACC's
+    - The page opens on the purpose of your last run, or the first claims purpose. Advanced opens by itself when one of its settings
+      needs fixing.
+    - Which ACCs each engine has, under Advanced, lists the ACCs each release can price on. Which ACC applies to my filing? lists each ACC's
       budget filings and the program years whose claims use it.
     - Compare with another ACC prices the job on a second ACC too; the run's Results then has a tab for each ACC and one comparing the two.
     - Years of the combined profile takes years or a range (2028-2035, or 2028-2030, 2035); left blank, the profile covers every year the
@@ -59,7 +67,7 @@ calculations/new:
     - First Year and Market effects are CET's own settings; Price each ACC component separately and Combined 8,760 electric load profile add
       ReCET's own outputs (a CET replica takes neither, nor an ACC comparison).
     - Priced for flags records whose ACC does not apply to their program year for claims or one named budget filing; any filing does not check the ACC.
-    - What each cost-test set prices, under Advanced options, lists the registered sets, their program years and the tests each writes. An
+    - What each cost-test set prices, under Advanced, lists the registered sets, their program years and the tests each writes. An
       analysis run may instead take one of your own sets from the set builder (Or one of my cost-test sets) or a cost-test set file of
       your own (never a filing, or a run with filing checks or Priced for).
     - Left blank, the run's name is the job file's (or draft's) name and its ACC. A large upload shows how much has been sent.
@@ -69,22 +77,25 @@ calculations/new:
       title: Templates
       text: The engine's own templates for the job workbook, Measure.csv and the optional input files.
       optional: true
+    - target: "#modebar"
+      title: Basic or Advanced
+      text: Basic shows the run purpose, the job and a name; Advanced shows every setting. The page remembers your choice.
     - target: "#the-job"
-      title: The job
+      title: The run
       text: >-
-        What most runs need: a name, who the run is for (only you, or your organization), the job's .zip or workbook, the calculation
-        engine, the ACC, the First Year and market effects. The page says when no worker is running a release.
-    - target: "#acc-help"
-      title: Which ACC applies
-      text: Each ACC's budget filings and the program years whose claims use it; dimmed ACCs are not offered here.
+        The run purpose, the job's .zip or workbook and a name (left blank, the job file's name). The page says when no worker is running
+        a release.
+    - target: "#uses"
+      title: This run will use
+      text: >-
+        The purpose and what it sets: the engine, the ACC, market effects, the First Year, the filing checks, the cost-test set and
+        statewide programs. Custom (from a purpose) means a setting was changed, and the box names it.
+    - target: "#advanced"
+      title: Advanced
+      text: >-
+        Every setting: the engine and ACC, a comparison with another ACC, Priced for, the cost-test set, ReCET's optional input files,
+        statewide allocation, filing checks, emissions, the combined 8,760 profile and the output files.
       optional: true
-    - target: "#advanced-options"
-      title: Advanced options
-      text: >-
-        Everything else, folded away: a comparison with another ACC, Priced for, the cost-test set, ReCET's optional input files,
-        statewide allocation, filing checks, emissions, the combined 8,760 profile and the output files. Left as it is, the run takes the
-        engine's defaults.
-
 calculations/run:
   title: A run
   guide:
@@ -98,7 +109,7 @@ calculations/run:
       inputs to change and run again (Edit inputs and rerun, beside it).
     - The files are grouped as Results (the measure-level file, the portfolio summary, the key metrics and the other tables people read),
       Checks (the input check before pricing) and Records (the receipt, the run's settings and its log), each with a line on what it is.
-    - Your own runs (for Only me) can be deleted with their files once they end; an organization's runs stay until retention removes them.
+    - Your own runs can be deleted with their files once they end; an organization's runs stay until retention removes them.
     - The person who started a run can rename it or add a note at any time; its inputs, settings and results never change.
   how:
     - Results opens a finished run's tables; Compare with another run puts it beside a second one.
@@ -148,7 +159,7 @@ calculations/run:
 calculations/run_delete:
   title: Delete a run
   guide:
-    - Asks you to confirm before your own ended run (for Only me) and its files are deleted. A deleted run cannot be brought back; a run a
+    - Asks you to confirm before your own ended run and its files are deleted. A deleted run cannot be brought back; a run a
       filing was priced with, an organization's run and a run under a legal hold are kept.
   how:
     - Delete the run for good removes it and its files; Keep the run goes back to the run's page.

@@ -107,7 +107,6 @@ def test_new_run_takes_a_workbook(tmp_path, analyst, pge, release):  # noqa: F81
         "/calculations/new/",
         {
             "name": "From Excel",
-            "run_for": "PGE",
             "job": SimpleUploadedFile("job.xlsx", job_workbook(tmp_path).read_bytes()),
             "engine": f"{release.release}|recet",
             "acc_version": "2024",

@@ -1766,13 +1766,13 @@ def test_new_run_lays_its_fields_out_across_a_wide_window(browser, site, scene):
     found = {}
     for width in (1920, 320):
         context, page = _open(browser, site, scene, "/calculations/new/", "analyst", viewport={"width": width, "height": 960})
-        folded = page.evaluate("document.querySelector('#advanced-options').open")
+        folded = not page.evaluate("document.querySelector('#advanced').hidden")
         found[width] = page.evaluate(
             """() => {
               // Start the run in view when the page opens in a 1920 x 1080 browser (about 960 px of page; Jake, 2026-11-06)
               const start = document.querySelector('main form button.primary').getBoundingClientRect().bottom;
               const closed = document.documentElement.scrollHeight;
-              document.querySelector('#advanced-options').open = true;  // Advanced options (Jake, 2026-11-06): laid out the same way
+              document.querySelector('#advanced').hidden = false;  // Advanced (Jake, 2026-12-12): laid out the same way
               const form = document.querySelector('main form').getBoundingClientRect().width;
               const cols = [...document.querySelectorAll('main form .field-grid')]
                 .map(g => getComputedStyle(g).gridTemplateColumns.split(' ').length);
@@ -1783,12 +1783,12 @@ def test_new_run_lays_its_fields_out_across_a_wide_window(browser, site, scene):
             }"""
         )
         context.close()
-        assert not folded, "Advanced options is open on a fresh New run page"
+        assert not folded, "Advanced is shown on a fresh New run page (Basic is the first mode)"
     wide, narrow = found[1920], found[320]
     assert wide["form"] > 1800, f"the New run form is {wide['form']:.0f} px wide in a 1920 px window"
     assert min(wide["cols"]) >= 3 and max(wide["cols"]) >= 5, f"field columns at 1920 px: {wide['cols']}"
     assert wide["height"] < 2400, f"New run is {wide['height']} px tall at 1920 px"
-    assert wide["closed"] < 1400, f"New run is {wide['closed']} px tall at 1920 px with Advanced options folded"
+    assert wide["closed"] < 1400, f"New run is {wide['closed']} px tall at 1920 px in Basic"
     assert wide["start"] <= 960, f"Start the run ends {wide['start']:.0f} px down at 1920 px, below a 1920 x 1080 browser's first screen"
     assert wide["backwards"] == 0, "a field sits above and to the right of the one read before it"
     assert set(narrow["cols"]) == {1}, f"field columns at 320 px: {narrow['cols']}"
@@ -1806,7 +1806,7 @@ def test_wide_tables_fit_1440(browser, site, scene):
     ]
     found = {}
     for key, path, who, boxes in (
-        ("new run", "/calculations/new/", "analyst", ("#acc-help .hscroll", "#cost-test-sets .hscroll")),
+        ("new run", "/calculations/new/?mode=advanced", "analyst", ("#acc-help .hscroll", "#cost-test-sets .hscroll")),
         ("allocation", "/allocations/{allocation}/", "cpuc_admin", (".hscroll:has(table.factors)",)),
         ("compare", "/budgets/compare/?a={budget_version}&b={budget_version}", "analyst", (".hscroll:has(#cmp-caption)",)),
     ):
@@ -1825,11 +1825,36 @@ def test_wide_tables_fit_1440(browser, site, scene):
         assert over is not None and over <= 0, f"{key}: the table scrolls {over} px sideways at 1440 px"
 
 
+def test_new_run_switch_and_purpose_work_with_the_keyboard(browser, site, scene):
+    """Basic and Advanced (Jake, 2026-12-12): the switch shows Advanced at once, says which is pressed and is kept for next time;
+    choosing another purpose fills in its settings, and changing one makes the run Custom, in the box that says what the run will use."""
+    context, page = _open(browser, site, scene, "/calculations/new/?mode=basic", "analyst", viewport={"width": 1280, "height": 900})
+    advanced = page.locator("#advanced")
+    assert not advanced.is_visible()
+    switch = page.get_by_role("button", name="Advanced", exact=True)
+    switch.focus()
+    page.keyboard.press("Enter")
+    assert advanced.is_visible() and switch.get_attribute("aria-pressed") == "true"
+    page.wait_for_timeout(300)
+    page.goto(f"{site.url}/calculations/new/")
+    assert page.locator("#advanced").is_visible(), "the switch is not kept for the next New run"
+    page.get_by_label("Run purpose").select_option(label="Scene claims")
+    assert page.locator("#uses-name").inner_text() == "Scene claims (version 1)"
+    assert page.locator("#id_acc_version").input_value() == "2024"
+    page.locator("#id_acc_version").select_option("2026")
+    assert page.locator("#uses-name").inner_text() == "Custom (from Scene claims)"
+    assert "ACC" in page.locator("#uses-foot").inner_text()
+    page.get_by_role("button", name="Basic", exact=True).click()
+    page.wait_for_timeout(300)
+    assert not page.locator("#advanced").is_visible()
+    context.close()
+
+
 def test_new_run_hints_are_behind_info_buttons(browser, site, scene):
     """New run's field hints sit behind an "i" button beside each label (Jake, 2026-11-09), not under the controls. Each button is
     named for its field, opens its hint with the keyboard, a click or a resting mouse; the hint stays open while the pointer is on it
     and closes with Escape, the focus staying on the button (2.1.1, 1.4.13). The control is still described by the hint."""
-    context, page = _open(browser, site, scene, "/calculations/new/", "analyst", viewport={"width": 1280, "height": 900})
+    context, page = _open(browser, site, scene, "/calculations/new/?mode=advanced", "analyst", viewport={"width": 1280, "height": 900})
     shown = page.evaluate("[...document.querySelectorAll('main form .helptext')].filter(h => h.offsetParent).length")
     assert shown == 0, f"{shown} hints are still shown under the New run controls"
     button = page.get_by_role("button", name="About Market effects")

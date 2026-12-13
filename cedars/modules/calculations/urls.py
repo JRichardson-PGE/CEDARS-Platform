@@ -6,6 +6,7 @@ app_name = "calculations"
 urlpatterns = [
     path("runs/", views.runs, name="runs"),
     path("new/", views.new_run, name="new"),
+    path("new/mode/", views.new_run_mode, name="new_mode"),
     path("input-templates/<slug:kind>", views.input_template, name="input_template"),
     path("templates/", template_views.templates, name="templates"),
     path("templates/new/", template_views.template, name="template_new"),
