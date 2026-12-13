@@ -4,7 +4,6 @@ rates are version 1; a run gets the versions in force as the engine's rates file
 import io
 from datetime import timedelta
 
-import pandas as pd
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, InternalError, ProgrammingError, transaction
@@ -54,6 +53,8 @@ def analyst(make_user, cpuc_admin, pge, keeper):
 
 def _book(version, change=None, drop=None) -> bytes:
     """The version's workbook, with every electric rate times `change` and the sheets in `drop` left out."""
+    import pandas as pd  # with the engine (the accessibility job collects this file without it)
+
     data = rates.workbook(version)
     sheets = pd.read_excel(io.BytesIO(data), sheet_name=None)
     if change:
@@ -112,6 +113,8 @@ def test_a_later_in_force_day_keeps_the_version_in_force_until_then(v1, keeper, 
 
 
 def test_checks_stop_another_utility_a_fuel_not_kept_and_year_gaps(v1, utilities, cpuc_admin, pge, keeper):
+    import pandas as pd
+
     with pytest.raises(rates.RateError):  # PG&E's rows uploaded as SCE's
         rates.upload(None, utilities["SCE"], ACC, rates.workbook(v1["PGE"]), "x.xlsx", reason="wrong file")
     sheets = pd.read_excel(io.BytesIO(rates.workbook(v1["PGE"])), sheet_name=None)
