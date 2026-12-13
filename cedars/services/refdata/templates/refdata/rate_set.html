@@ -1,0 +1,90 @@
+{% extends "core/base.html" %}
+{% block title %}{{ org.code }} retail rates, {{ acc }} ACC{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'core:reference' %}">Reference data</a></li><li><a href="{% url 'refdata:rates' %}">Retail rates</a></li></ol></nav>
+{% section_nav "reference" %}
+<div class="page-title"><h1>{{ org.code }} retail rates, {{ acc }} ACC</h1>{% page_help "refdata/rate_set" %}</div>
+<dl class="facts">
+  <dt>In force today</dt><dd>{% if now %}Version {{ now.number }}, since {{ now_starts|date_words }}{% else %}No published version: runs on the {{ acc }} ACC use the engine's built-in rates for {{ org.code }}, with a warning{% endif %}</dd>
+  {% if later %}<dt>Next</dt><dd>Version {{ later.number }}, in force from {{ later.in_force_from|date_words }}</dd>{% endif %}
+  {% if not_kept %}<dt>Not kept here</dt><dd>{% if not_kept.0 == "gas_rates" %}Gas rates: {{ org.code }}'s gas bills use {{ not_kept.1 }}'s gas rates{% else %}Electric rates: {{ org.code }}'s electric bills use {{ not_kept.1 }}'s electric rates{% endif %}</dd>{% endif %}
+</dl>
+{% if can_manage %}<p><a class="button" href="{% url 'refdata:rate_upload' org.code acc %}">Upload a new version</a>
+  <a href="{% url 'refdata:rate_template' org.code acc %}">Download the rates in force as a template</a></p>
+{% endif %}
+
+<h2 id="versions-h">Versions</h2>
+{% if versions %}
+<div class="hscroll" tabindex="0" role="region" aria-labelledby="versions-h">
+<table class="list">
+  <caption class="sr-only">Every version of {{ org.code }}'s {{ acc }} ACC rates, newest first, with its status, tables and reason</caption>
+  <thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Tables</th><th scope="col">Reason</th><th scope="col">Uploaded</th><th scope="col">File</th></tr></thead>
+  <tbody>
+  {% for v in versions %}<tr>
+    <th scope="row">Version {{ v.number }}</th>
+    <td><span class="status {{ v.status|status_tone }}">{{ v.get_status_display }}</span>
+      {% if v.status == "published" %}<br>{% if v == now %}In force{% elif v == later %}From {{ v.in_force_from|date_words }}{% else %}Replaced{% endif %}, published {{ v.published_at|date_words }} by {{ v.published_by|person|default:"the system" }}{% endif %}
+      {% if v.status == "withdrawn" %}<br>{{ v.withdrawn_at|date_words }} by {{ v.withdrawn_by|person }}: {{ v.withdrawn_reason }}{% endif %}</td>
+    <td>{% for line in v.lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+    <td>{{ v.reason }}{% if v.source_name %}<br><span class="small muted">{{ v.source_name }}</span>{% endif %}</td>
+    <td>{{ v.created_at|date_words }}<br>{{ v.created_by|person|default:"the system" }}</td>
+    <td><a href="{% url 'refdata:rate_version_file' org.code acc v.number %}" aria-label="Download version {{ v.number }} as a workbook">Workbook</a></td>
+  </tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}<p>No versions yet.</p>{% endif %}
+
+{% if newest_draft %}
+<section class="card" aria-labelledby="draft-h">
+  <h2 id="draft-h">Draft version {{ newest_draft.number }}</h2>
+  <h3>Checks</h3>
+  <ul class="checks">
+  {% for c in newest_draft.checks %}<li><span class="status {% if c.result == 'passed' %}ok{% elif c.result == 'warning' %}warn{% else %}bad{% endif %}">{% if c.result == 'passed' %}Passed{% elif c.result == 'warning' %}Warning{% else %}Stops{% endif %}</span> {{ c.name }}: {{ c.found }}</li>
+  {% empty %}<li>No checks recorded.</li>{% endfor %}
+  </ul>
+  {% if can_publish %}
+  <form method="post" class="stack form-narrow">{% csrf_token %}
+    <input type="hidden" name="version" value="{{ newest_draft.pk }}">
+    <p>{% if newest_draft.in_force_from %}Publishing puts it in force from {{ newest_draft.in_force_from|date_words }}.{% else %}Publishing puts it in force today for every run on the {{ acc }} ACC that starts from now on. Runs already made keep the version they used.{% endif %}</p>
+    <div class="actions"><button type="submit" name="action" value="publish" class="primary">Publish version {{ newest_draft.number }}</button></div>
+  </form>
+  {% else %}<p>Publishing needs {{ publish }} in {{ org.code }}.</p>{% endif %}
+  {% if can_manage %}
+  <details>
+    <summary>Discard this draft</summary>
+    <form method="post" class="stack form-narrow">{% csrf_token %}
+      <input type="hidden" name="version" value="{{ newest_draft.pk }}">
+      <div><label for="discard-reason">Reason</label><input id="discard-reason" name="reason" required maxlength="500"></div>
+      <div class="actions"><button type="submit" name="action" value="discard">Discard draft version {{ newest_draft.number }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if changes %}
+<section class="card" aria-labelledby="changes-h">
+  <h2 id="changes-h">How version {{ compared.number }} differs from version {{ base.number }}</h2>
+  <p>The average change of each schedule's rate over the years both versions have.</p>
+  <ul class="bars">
+  {% for c in changes %}<li><span class="bar-name">{{ c.fuel }}: {{ c.schedule }}</span>
+    <svg class="bar-track" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="bar{% if c.change < 0 %} negative{% endif %}" x="0" y="0" width="{{ c.width }}" height="1"/></svg>
+    <span class="bar-value">{{ c.pct }} <span class="small">({{ c.years }})</span></span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if can_withdraw and now %}
+<section class="card" aria-labelledby="withdraw-h">
+  <h2 id="withdraw-h">Withdraw a published version</h2>
+  <p>For CPUC system administrators. A withdrawn version is no longer used by new runs; the version before it comes back into force,
+  or the built-in rates if there is none. Runs that used it still name it.</p>
+  <form method="post" class="stack form-narrow">{% csrf_token %}
+    <input type="hidden" name="version" value="{{ now.pk }}">
+    <div><label for="withdraw-reason">Reason</label><input id="withdraw-reason" name="reason" required maxlength="500"></div>
+    <div class="actions"><button type="submit" name="action" value="withdraw">Withdraw version {{ now.number }}</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
