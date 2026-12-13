@@ -923,6 +923,8 @@ erDiagram
   PackVersion |o--o{ CostTestBuild : "started from"
   PackVersion |o--o{ FilingSetup : "cost-test set"
   PackVersion |o--o{ ClaimYear : "cost-test set"
+  Organisation ||--o{ RateSet : "retail rates per ACC"
+  RateSet ||--|{ RateSetVersion : "versions"
   Snapshot }o--o{ Release : "in force in"
   Snapshot ||--o| PIIScan : scanned
   EngineRelease {
@@ -1178,6 +1180,7 @@ erDiagram
 | An imported version is published; a version's number is unique in its submission; an ID that follows a statewide program has a date | Check and unique constraints |
 | The audit trail is append-only | Trigger, `audit` migration 0002 |
 | Published rule sets, value list versions, reference packs, release notes and mandates never change; a published mandate is never deleted | Triggers (rules 0002, dictionary 0002, refdata 0002, releases 0001 and 0002) |
+| A retail rate version that is not a draft never changes its tables, set or number and is never deleted; it never goes back to draft, and a withdrawn one stays withdrawn | Trigger `refdata_rate_version_guard` (refdata 0008) |
 | A specification version that is not a draft never changes, except a proposed one being returned to draft, having its comment period moved or being published, and a published one withdrawn; a comment on a proposed version never changes; a published or historic one is never deleted; the tables, fields, checks and examples of a version that is not a draft never change; one draft per specification; a version's name is unique in its specification; a legacy correction version's years are in order; a draft's rule set is published only with its version | Triggers (specifications 0001, 0008, 0009), partial unique and check constraints; `rules.publish` |
 | Change letters, filing comments and attachments never change | Triggers (budgets 0004, claims 0002, monthly 0003, submissions 0004) |
 | Published document versions and their files, EM&V deliverable stages and placeholder flags never change | Triggers (documents 0003, 0007, 0016) |
@@ -1196,7 +1199,7 @@ erDiagram
 | rules | `RuleSet`, `Rule`, `CheckJob` |
 | specifications | `Specification`, `SpecificationVersion`, `SpecTable`, `SpecField`, `CheckSetting`, `ExampleSet`, `ImpactTest`, `SpecComment` |
 | submissions | `Deadline`, `WorkflowPolicy`, `Submission`, `SubmissionVersion`, `ReopenRequest`, `Delegation`, `Comment`, `Attachment`, `QueuedCheck` |
-| refdata | `PackVersion`, `TieOutRequirement`, `TieOut`, `EtrmPermutation`, `EtrmPackage`, `CostTestBuild` |
+| refdata | `PackVersion`, `TieOutRequirement`, `TieOut`, `EtrmPermutation`, `EtrmPackage`, `CostTestBuild`, `RateSet`, `RateSetVersion` |
 | notifications | `Subscription`, `Preference`, `DeadlineReminder`, `Notification` |
 | retention | `RetentionPolicy`, `LegalHold`, `PurgeRun` |
 | vault | `PIIUpload`, `PIIContact`, `PIISite` |
@@ -1261,6 +1264,8 @@ suspension and revocation; it is never deleted and every change is an audit even
 | `org.admin` | An organization's administrator: manages its members and grants, runs its recertification (the CPUC grants only a PA's first administrator) |
 | `claims.pii` | Reaches the PII vault for the organization's claims; a data steward approves every grant, and the CPUC can require a federated session for it |
 | `allocation.manage` | Loads, confirms and discards statewide allocation versions; only in an organization marked `manages_allocation` |
+| `rates.manage` | Uploads and discards draft versions of the organization's retail rates (Retail rates: manage); only in PG&E, SCE, SoCalGas and SDG&E (`permissions.RATE_UTILITIES`) |
+| `rates.publish` | Publishes the organization's draft retail rates (Retail rates: publish); same organizations; one person may hold both |
 | `system.admin` | A CPUC system administrator (CPUC organization only) |
 | `support.answer` | The CPUC's support desk (CPUC organization only): reads and answers the requests sent from a page's Feedback link, except security concerns ([Requests](#142-requests)) |
 | `work.manage` | A backlog manager: held only in the CPUC organization or in one the CPUC marks as managing the backlog (`Organisation.manages_backlog`, the developer's organization, whose administrators grant it); writes work items, accepts them into the backlog, orders it, proposes declining one or making one public ([Work items](#143-work-items-and-the-backlog)) |
@@ -1971,6 +1976,7 @@ One-off and administrative commands:
 | `import_rules`, `check_file` | Imports CEDARS' claims or budget-filing rules from the pinned engine as a draft rule set; checks a file as the pre-upload checker does |
 | `import_programs`, `import_allocation`, `import_statewide_leads`, `follow_statewide` | Loads programs from a CEDARS Programs export, allocation factors, and statewide lead PAs from CEDARS' statewide programs download; links statewide programs' IDs to them |
 | `register_pack`, `record_tie_out`, `register_cost_tests`, `load_etrm_permutations`, `etrm_lookup_timings` | Registers reference-data packs and their tie-outs; loads eTRM permutations; times the eTRM lookup |
+| `load_engine_rates` | Publishes version 1 of each utility's retail rates for each of the engine's ACCs from the engine's own (CET) rate tables; sets that have a version are left alone |
 | `import_profile_library`, `export_profile_library` | Loads legacy CEDARS' profile library; writes the platform's |
 | `stage_legacy_sources`, `load_legacy_filings`, `load_legacy_claims`, `snapshot_legacy` | Stages legacy CEDARS downloads, loads them as imported versions, snapshots them |
 | `specification_historic` | Writes legacy CEDARS' download layouts as historic specification versions' documents (`--write`), or checks the stored ones still match the crosswalk |
@@ -3047,6 +3053,18 @@ summarize. A pull request that builds part of a service or module updates its su
   goes into the spec's context, the receipt and the input hash, and a filing's calculation keeps it (`calculation.packs`).
 - `refdata/profiles.py` reads one profile's 8,760s back out of a library pack (its catalog's `profile_version` and `shape_id`, the hourly
   row group) and writes them as ReCET's supplied 8,760 file, for a true-up priced against its parent's pinned profile.
+- Retail rates (`refdata/rates.py`, `rate_views.py`; Reference data, Retail rates, `/reference-data/rates/`): each utility (PG&E, SCE,
+  SoCalGas, SDG&E) keeps one `RateSet` per ACC, its `RateSetVersion`s holding the four CET tables (electric and gas rates by schedule
+  and year, the electric and gas sector-to-schedule mappings) as JSON rows with a SHA-256. People with `rates.manage` in the utility
+  upload a draft (the set's workbook, CET's CSV exports in a zip or one table, read with the engine's `recet.overrides.load_rates`;
+  a table left out is kept from the version in force); the upload's checks stop another utility's or ACC's rows, a fuel the utility
+  does not sell (SCE gas, SoCalGas electric: the engine prices those bills on the other utility's rates), year gaps and mapped schedules
+  without rates, and warn on large moves from the version in force. `rates.publish` publishes it, from that day or a later
+  `in_force_from`; CPUC system administrators withdraw one with a reason. Drafts are seen only by the utility's members. Version 1 of
+  each set is the engine's own rates for that ACC (`load_engine_rates`; the 2026 ACC's are CET Version 2028's, published with it).
+  Every upload, publication, discard and withdrawal is an audit event (`rates.*`). `rates.for_run` / `run_file` / `pin` give a run the
+  versions in force (or the utility's own newest draft for its analysis runs) as the engine's `rates_file`; an ACC with no published
+  version uses the engine's built-in rates.
 
 #### 17.2.11 Retention
 

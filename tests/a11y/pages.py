@@ -349,6 +349,10 @@ PAGES = [
     ("run-purpose-change", "/calculations/purposes/{run_purpose}/change/", "cpuc_admin"),
     ("cost-test-set", "/reference-data/{cost_set}/", "cpuc_admin"),
     ("cost-test-sets-mine", "/reference-data/cost-tests/", "analyst"),
+    ("retail-rates", "/reference-data/rates/", "pge_admin"),
+    ("retail-rate-set", "/reference-data/rates/PGE/2026/", "pge_admin"),  # the draft's checks, Publish and the differences
+    ("retail-rate-set-admin", "/reference-data/rates/PGE/2026/", "cpuc_admin"),  # Withdraw
+    ("retail-rate-upload", "/reference-data/rates/PGE/2026/upload/", "pge_admin"),
     ("build-start", "/reference-data/cost-tests/build/", "analyst"),
     *[
         (f"build-{step}", f"/reference-data/cost-tests/build/{{build}}/{step}/", "analyst")

@@ -177,7 +177,7 @@ def _scene(cpuc_admin, cpuc, pge, pge_admin, make_user):
     factors = (Path(__file__).parent.parent / "data" / "statewide_factors_20260918.csv").read_bytes()
     dictionary.load_catalog(
         None,
-        json.loads((Path(__file__).parent.parent.parent / "data" / "dictionary" / "recet-0.1.113.json").read_text()),
+        json.loads((Path(__file__).parent.parent.parent / "data" / "dictionary" / "recet-0.1.114.json").read_text()),
         platform=True,
     )
     allocation = registry.import_allocation_csv(cpuc_admin, factors, label="2028 TUAL draft", purpose="filing")
@@ -434,6 +434,7 @@ def _scene(cpuc_admin, cpuc, pge, pge_admin, make_user):
         **corrections,
         **_releases(cpuc_admin),
         **_cost_test_builds(analyst, cpuc_admin),
+        **_retail_rates(cpuc_admin, pge, pge_admin),
         **_mandates(cpuc_admin, rules),
         **documents,
         **_publication_hold(pge),
@@ -1519,6 +1520,48 @@ tests:
   PAC: {label: Program Administrator Cost, pricing: primary, benefits: [ElecBen, NEBHealth], costs: [RebatesandIncentsPV],
         program_costs: {share: positive_benefits}, headline: true, definition: The administrator's costs.}
 """
+
+
+def _retail_rates(cpuc_admin, pge, pge_admin):
+    """PG&E's 2026 ACC rates: a published version 1 and a draft 10% higher, so the set page shows the draft's checks, Publish and
+    the differences; PG&E's administrator keeps and publishes the rates. Built from small tables (this job has no engine)."""
+    from cedars.services.refdata import rates
+
+    service.grant(None, pge_admin, pge, perms.RATES_MANAGE, reason="keeps the rates")
+    service.grant(None, pge_admin, pge, perms.RATES_PUBLISH, reason="publishes the rates")
+    rate_set = rates.set_for(pge, 2026)
+
+    def tables(scale):
+        return {
+            "electric_rates": {
+                "columns": ["Schedule", "Year", "RateE"],
+                "rows": [
+                    [s, y, round(r * scale * 1.03 ** (y - 2026), 6)]
+                    for s, r in (("RESIDENTIAL", 0.39), ("COMMERCIAL", 0.42))
+                    for y in range(2026, 2031)
+                ],
+            },
+            "gas_rates": {"columns": ["Schedule", "Year", "RateG"], "rows": [["RESIDENTIAL", y, 3.1] for y in range(2026, 2031)]},
+            "electric_mapping": {
+                "columns": ["TargetSector", "Schedule"],
+                "rows": [["Residential", "RESIDENTIAL"], ["Commercial", "COMMERCIAL"]],
+            },
+            "gas_mapping": {"columns": ["GasSector", "Schedule"], "rows": [["Residential", "RESIDENTIAL"]]},
+        }
+
+    v1 = rates._new_version(
+        None,
+        rate_set,
+        tables(1.0),
+        rates._content_checks("PGE", tables(1.0), None),
+        reason="CET's own rates",
+        source_name="engine",
+        status=rates.Status.PUBLISHED,
+    )
+    rates._new_version(
+        pge_admin, rate_set, tables(1.1), rates._content_checks("PGE", tables(1.1), v1), reason="New tariffs", source_name="pge_2026.xlsx"
+    )
+    return {}
 
 
 def _cost_test_builds(analyst, cpuc_admin):

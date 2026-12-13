@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import builder_views, views
+from . import builder_views, rate_views, views
 
 app_name = "refdata"
 urlpatterns = [
@@ -12,6 +12,11 @@ urlpatterns = [
     path("<int:pk>/record-check", views.record_check, name="record_check"),
     path("<int:pk>/definition.yaml", views.cost_test_file, name="cost_test_file"),
     path("cost-tests/", views.cost_test_sets, name="cost_tests"),
+    path("rates/", rate_views.index, name="rates"),
+    path("rates/<str:code>/<int:acc>/", rate_views.rate_set, name="rate_set"),
+    path("rates/<str:code>/<int:acc>/upload/", rate_views.upload, name="rate_upload"),
+    path("rates/<str:code>/<int:acc>/template.xlsx", rate_views.template, name="rate_template"),
+    path("rates/<str:code>/<int:acc>/v<int:number>.xlsx", rate_views.version_file, name="rate_version_file"),
     path("cost-tests/build/", builder_views.build_start, name="build_start"),
     path("cost-tests/build/<int:pk>/definition.yaml", builder_views.build_file, name="build_file"),
     path("cost-tests/build/<int:pk>/action/", builder_views.build_action, name="build_action"),

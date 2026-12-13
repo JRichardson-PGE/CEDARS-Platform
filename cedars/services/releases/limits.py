@@ -307,6 +307,16 @@ LIMITS = [
         "IMPACT_PROFILES_CUSTOM_MAX_MB",
     ),
     Limit(
+        "retail_rates_mb",
+        "Size of a retail rates file",
+        UPLOADS,
+        lambda: settings.RETAIL_RATES_MAX_MB,
+        "MB",
+        "A utility's retail rates for one ACC, uploaded on Reference data, Retail rates.",
+        "The file is refused, naming the limit. A utility's rates for one ACC are a few thousand rows.",
+        "RETAIL_RATES_MAX_MB",
+    ),
+    Limit(
         "run_records",
         "Measures in one calculation run",
         RUNS,

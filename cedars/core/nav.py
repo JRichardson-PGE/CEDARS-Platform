@@ -399,6 +399,13 @@ MENUS = (
             about="The cost tests a run prices, as published sets; build your own for a run of your own.",
         ),
         Item(
+            "Retail rates",
+            "refdata:rates",
+            USER,
+            pages=("refdata:rate*",),
+            about="Each utility's retail rates for each ACC, which bill impacts are priced on; the utilities upload and publish their own.",
+        ),
+        Item(
             "Run purposes",
             "calculations:purposes",
             USER,
@@ -436,7 +443,7 @@ MENUS = (
         landing="core:reference",
         short="Reference",
         about="What runs and filings are priced and checked against: avoided costs and the other data packs, cost-test sets, run "
-        "purposes, allocation factors, validation rules and value lists.",
+        "purposes, retail rates, allocation factors, validation rules and value lists.",
     ),
     Menu(
         "admin",
