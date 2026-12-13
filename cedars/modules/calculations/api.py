@@ -204,6 +204,9 @@ class NewRun(serializers.Serializer):
     include_societal = serializers.BooleanField(default=True)
     emissions = serializers.BooleanField(default=True)
     preflight_only = serializers.BooleanField(default=False, help_text="Check the inputs only")
+    price_what_passes = serializers.BooleanField(
+        default=False, help_text="Leave out the records with a format problem (listed on the run) and price the rest"
+    )
     compare_with = serializers.CharField(
         required=False, allow_blank=True, help_text="Another ACC by year: the job is priced on it too and compared (ReCET only)"
     )
@@ -346,6 +349,7 @@ def _request(data: dict, user, sent: set | None = None) -> service.RunRequest:
         "include_societal": bool(pick("include_societal", data["include_societal"])),
         "emissions": data["emissions"],
         "preflight_only": data.get("preflight_only") or None,
+        "price_what_passes": data.get("price_what_passes") or None,
         "compare_with": (data.get("compare_with") or "").strip() or None,
         "base_year": pick("base_year", data.get("base_year")),
         "market_effects": pick("market_effects", data.get("market_effects")) or None,

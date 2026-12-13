@@ -320,3 +320,30 @@ def test_an_error_under_advanced_shows_advanced(web, tmp_path, release):  # noqa
     html = post_new(web, tmp_path, mode="basic", portfolio_8760="on", profile_years="next year").content.decode()
     assert '<div id="advanced" class="stack">' in html and "Write the years" in html
     assert "Custom" in _section(html, 'id="uses"', "</section>")
+
+
+def test_price_what_passes_is_an_option_from_the_release_that_takes_it(web, tmp_path, release, cpuc_admin):  # noqa: F811
+    """Jake, 2026-12-13: an option that leaves out the records with a format problem and prices the rest (ReCET 0.1.110). An older
+    release's worker would refuse the setting, so the platform refuses it first; a CET replica never takes it."""
+    assert "Price what passes" in web.get("/calculations/new/?mode=advanced").content.decode()
+    html = post_new(web, tmp_path, name="too old", price_what_passes="on").content.decode()
+    assert "ReCET 0.1.78 does not take price what passes; choose ReCET 0.1.110 or later." in html
+    assert not Run.objects.filter(name="too old").exists()
+    service.add_release(cpuc_admin, release="0.1.110", calculations=["recet"], accs={"recet": ["2024", "2026"]})
+    r = post_new(web, tmp_path, name="passes", engine="0.1.110|recet", price_what_passes="on")
+    assert r.status_code == 302, r.content.decode()[:2000]
+    run = Run.objects.get(name="passes")
+    assert run.settings["price_what_passes"] is True and run.spec["settings"]["price_what_passes"] is True
+    assert ("Price what passes", True) in views.settings_view(run.settings)
+    assert forms.rerun_initial(run)["price_what_passes"] is True
+    assert post_new(web, tmp_path, name="default", engine="0.1.110|recet").status_code == 302
+    assert "price_what_passes" not in Run.objects.get(name="default").settings
+    assert service.release_at_least("0.1.110", "0.1.110") and not service.release_at_least("0.1.99", "0.1.110")
+    assert service.release_at_least("dev", "0.1.110")
+
+
+def test_the_left_out_records_file_is_described_with_the_checks():
+    from cedars.modules.calculations import run_files
+
+    kind = next(k for k in run_files.KINDS if k[1] == r"left_out_records_")
+    assert kind[0] == "checks"
