@@ -1035,7 +1035,12 @@ for an output, and each filing specification table that has it under its name or
 specification's current version); it filters by kind, group and place and sorts by any column (`core/tables.py`). **Platform
 columns** (`?view=columns`) lists the platform's own columns (kind `record`) with the field each one stores ("Same as"). Only CPUC
 staff and CPUC system administrators see that tab, a column's own page, the "Stored in" list on a field's page, columns in the
-catalog download and columns in site search (`places.sees_columns`).
+catalog download and columns in site search (`places.sees_columns`). The lists fold rows together for reading only (the catalog
+keeps every field and column): outputs in use with one group and one definition are one output-family row (`places.output_families`),
+and a bookkeeping column two or more tables keep without storing a field (`places.BOOKKEEPING`: created_at, status, reason, ...) is one
+row with a shared definition (`places.bookkeeping_columns`), unless a single table is chosen. A field's page has a "Used in" table
+(`places.used_in`): the base definition (the dictionary's own) first, then each place with its type and definition there, and notes
+where a specification table words, types or names it differently.
 
 **PII vault** (`cedars.services.vault`, its own database)
 

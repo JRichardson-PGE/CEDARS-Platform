@@ -8,12 +8,16 @@ dictionary/index:
       the older names it replaced (CET's and the E3 calculators' among them), which uploads still accept. Used in lists every place
       the field appears: the calculation's tables and results, and each filing specification's tables.
     - >-
+      Outputs that share one definition (the same benefit for each cost test, or kWh, kW and therms of one quantity) are one row, an
+      output family: open it to see its members, each with its own entry.
+    - >-
       The fields the filing specifications define beyond the engine's (every Claim, Site, Participant, infrastructure cost and monthly
       Commitments field, and the PII vault's fields) are here too, as kind Filed field, so every field filed or kept has one entry.
     - >-
       CPUC staff also see a second tab, Platform columns: the columns of the records the platform keeps (programs, the filing
       calendar, filings, budgets, fund shifts, claims, monthly reports, publication, documents and more), named module.Table.column.
-      Where a column stores a field, Same as names it.
+      Where a column stores a field, Same as names it. A bookkeeping column many tables keep (created_at, status, reason and the
+      like) is one row with one shared definition; open it for the tables that have it, each column with its own entry.
     - Download the whole catalog as CSV, or the upload templates for each kind of filing.
   how:
     - Search by any name a field is known by, or by words in its definition.
@@ -44,7 +48,11 @@ dictionary/field:
   title: A field
   guide:
     - One field's full entry, its definition, kind, type and unit, where its values come from, the cost tests it counts in, how it adds up,
-      the years it is in use, the other names an upload may give it, and every table it appears in.
+      the years it is in use, and the other names an upload may give it.
+    - >-
+      Used in starts with the base definition, the dictionary's own, then lists every place the field is used (the calculation's
+      tables and results and each filing specification's tables) with its type and definition there. Where a place words it
+      differently, gives it another type or unit, or files it under another name, the Notes column says so.
     - >-
       A retired field says from when and why, with the usage, audience and regulatory reviews behind it. Its history lists each
       dictionary version that changed it, and the register entries that require it are linked.
@@ -70,7 +78,11 @@ dictionary/field:
       text: What the field holds.
     - target: main dl.facts
       title: The details
-      text: Type, unit, source, cost tests, aggregation, other names and where it is used.
+      text: Type, unit, source, cost tests, aggregation and other names.
+    - heading: Used in
+      title: Used in
+      text: The base definition first, then each place the field is used, with its type and definition there and how they differ.
+      optional: true
     - heading: Value list
       title: Value list
       text: The codes the field may hold, a page at a time, with a version picker, filters and CSV and Excel downloads.

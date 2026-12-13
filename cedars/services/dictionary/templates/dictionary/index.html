@@ -27,7 +27,7 @@
   <div class="field"><label for="state">State</label><select id="state" name="state"><option value="">In use</option><option value="retired"{% if state == "retired" %} selected{% endif %}>Retired</option><option value="all"{% if state == "all" %} selected{% endif %}>All, retired included</option></select></div>
   <button type="submit">Apply</button>
 </form>
-<p>{{ total }} {% if view == "columns" %}column{{ total|pluralize }}{% else %}field{{ total|pluralize }}{% endif %}.{% if retired_count and not state %} {{ retired_count }} retired {% if view == "columns" %}column{{ retired_count|pluralize }}{% else %}field{{ retired_count|pluralize }}{% endif %} {{ retired_count|pluralize:"is,are" }} not shown: choose State, Retired.{% endif %}</p>
+<p>{{ total }} {% if view == "columns" %}column{{ total|pluralize }}{% else %}field{{ total|pluralize }}{% endif %}{% if entries != total %}, in {{ entries }} rows: {% if view == "columns" %}a column many tables keep for their own bookkeeping is one row, its tables listed under it{% else %}outputs that share one definition are one row, a family, with its members listed under it{% endif %}{% endif %}.{% if retired_count and not state %} {{ retired_count }} retired {% if view == "columns" %}column{{ retired_count|pluralize }}{% else %}field{{ retired_count|pluralize }}{% endif %} {{ retired_count|pluralize:"is,are" }} not shown: choose State, Retired.{% endif %}</p>
 {% pager page query=query label="Field pages" where="above" %}
 <div class="hscroll" tabindex="0" role="region" aria-label="{% if view == 'columns' %}Platform columns{% else %}Fields{% endif %}">
 <table class="list">
@@ -36,15 +36,21 @@
   <tbody>
   {% for f in page %}
   {% if view == "columns" %}
+  {% if f.common %}
+  <tr><th scope="row"><details><summary><code>{{ f.name }}</code><span class="sr-only">, the column in {{ f.members|length }} tables</span></summary><ul class="members">{% for m in f.members %}<li><a href="{% url 'dictionary:field' m.name %}">{{ m.group }}</a></li>{% endfor %}</ul></details></th>
+    <td>{{ f.group }}</td><td></td>
+    <td>{{ f.data_type }}</td><td>{{ f.definition }} <span class="small muted">Each table's own wording is on its column's page.</span></td>
+  {% else %}
   <tr><th scope="row"><a href="{% url 'dictionary:field' f.name %}">{{ f.name }}</a></th>
     <td>{{ f.group }}</td>
     <td>{% for n in f.same_as %}<a href="{% url 'dictionary:field' n %}">{{ n }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
     <td>{{ f.data_type }}</td><td>{{ f.definition|truncatewords:40 }}</td>
+  {% endif %}
   {% else %}
-  <tr><th scope="row"><a href="{% url 'dictionary:field' f.name %}">{{ f.name }}</a></th>
-    <td>{% for a in f.aliases.all %}{{ a.name }} <span class="small muted">({{ a.system }})</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
-    <td>{{ f.get_kind_display }}</td><td>{{ f.group }}</td>
-    <td class="num">{% if f.places %}<details><summary>{{ f.places|length }} place{{ f.places|length|pluralize }}<span class="sr-only"> {{ f.name }} is used in</span></summary><ul>{% for p in f.places %}<li>{{ p }}</li>{% endfor %}</ul></details>{% endif %}</td>
+  <tr><th scope="row">{% if f.family %}<details><summary>{{ f.name }} and {{ f.members|length|add:"-1" }} more<span class="sr-only">: a family of outputs with one definition</span></summary><ul class="members">{% for m in f.members %}<li><a href="{% url 'dictionary:field' m.name %}">{{ m.name }}</a></li>{% endfor %}</ul></details>{% else %}<a href="{% url 'dictionary:field' f.name %}">{{ f.name }}</a>{% endif %}</th>
+    <td>{% for n, system in f.former %}{{ n }} <span class="small muted">({{ system }})</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+    <td>{{ f.get_kind_display }}{% if f.family %} family{% endif %}</td><td>{{ f.group }}</td>
+    <td class="num">{% if f.places %}<details><summary>{{ f.places|length }} place{{ f.places|length|pluralize }}<span class="sr-only">{% if f.family %} {{ f.name }} and the rest of its family are used in{% else %} {{ f.name }} is used in{% endif %}</span></summary><ul>{% for p in f.places %}<li>{{ p }}</li>{% endfor %}</ul></details>{% endif %}</td>
     <td>{{ f.unit }}</td><td>{{ f.definition|truncatewords:40 }}</td>
   {% endif %}
     <td>{% if f.state == "retired" %}{% if f.retired_from <= today %}Retired from {{ f.retired_from|date_words }}{% else %}<strong>Retiring</strong> on {{ f.retired_from|date_words }}{% endif %}{% else %}In use{% endif %}</td></tr>

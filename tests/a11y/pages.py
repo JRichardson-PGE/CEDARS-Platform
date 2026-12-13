@@ -92,8 +92,11 @@ PAGES = [
     ("faq-no-match", "/help/faq/?q=zebra", None),
     ("dictionary", "/dictionary/?q=climate", None),
     ("dictionary-field", "/dictionary/fields/AC_Climate_Zone/", None),
+    ("dictionary-output-families", "/dictionary/?kind=output", None),
+    ("dictionary-field-used-in", "/dictionary/fields/PrgID/", None),
     ("dictionary-field-codes-paged", "/dictionary/fields/AC_Elec_Impact_Profile/?page=2", None),
     ("dictionary-records", "/dictionary/?view=columns&group=Budgets%3A+fund+shift+lines", "cpuc_admin"),
+    ("dictionary-common-columns", "/dictionary/?view=columns&q=created_at", "cpuc_admin"),
     ("dictionary-field-record", "/dictionary/fields/submissions.SubmissionVersion.status/", "cpuc_admin"),
     # Retired fields and the change log; the scene's {catalog_retired} retires LevNetBenRIMGas in 30 days
     ("dictionary-retired", "/dictionary/?state=all&q=LevNetBen", None),
