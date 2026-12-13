@@ -1523,22 +1523,44 @@ tests:
 
 
 def _retail_rates(cpuc_admin, pge, pge_admin):
-    """PG&E's 2026 ACC rates: the engine's version 1 in force and a draft 10% higher, so the set page shows the draft's checks, Publish
-    and the differences; PG&E's administrator keeps and publishes the rates."""
-    import pandas as pd
-
+    """PG&E's 2026 ACC rates: a published version 1 and a draft 10% higher, so the set page shows the draft's checks, Publish and
+    the differences; PG&E's administrator keeps and publishes the rates. Built from small tables (this job has no engine)."""
     from cedars.services.refdata import rates
 
     service.grant(None, pge_admin, pge, perms.RATES_MANAGE, reason="keeps the rates")
     service.grant(None, pge_admin, pge, perms.RATES_PUBLISH, reason="publishes the rates")
-    v1 = next(v for v in rates.load_engine_rates([2026]) if v.rate_set.organization_id == pge.pk)
-    sheets = pd.read_excel(io.BytesIO(rates.workbook(v1)), sheet_name=None)
-    sheets["ElectricRates"]["RateE"] *= 1.1
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf) as xw:
-        for name, df in sheets.items():
-            df.to_excel(xw, sheet_name=name, index=False)
-    rates.upload(pge_admin, pge, 2026, buf.getvalue(), "pge_2026.xlsx", reason="New tariffs")
+    rate_set = rates.set_for(pge, 2026)
+
+    def tables(scale):
+        return {
+            "electric_rates": {
+                "columns": ["Schedule", "Year", "RateE"],
+                "rows": [
+                    [s, y, round(r * scale * 1.03 ** (y - 2026), 6)]
+                    for s, r in (("RESIDENTIAL", 0.39), ("COMMERCIAL", 0.42))
+                    for y in range(2026, 2031)
+                ],
+            },
+            "gas_rates": {"columns": ["Schedule", "Year", "RateG"], "rows": [["RESIDENTIAL", y, 3.1] for y in range(2026, 2031)]},
+            "electric_mapping": {
+                "columns": ["TargetSector", "Schedule"],
+                "rows": [["Residential", "RESIDENTIAL"], ["Commercial", "COMMERCIAL"]],
+            },
+            "gas_mapping": {"columns": ["GasSector", "Schedule"], "rows": [["Residential", "RESIDENTIAL"]]},
+        }
+
+    v1 = rates._new_version(
+        None,
+        rate_set,
+        tables(1.0),
+        rates._content_checks("PGE", tables(1.0), None),
+        reason="CET's own rates",
+        source_name="engine",
+        status=rates.Status.PUBLISHED,
+    )
+    rates._new_version(
+        pge_admin, rate_set, tables(1.1), rates._content_checks("PGE", tables(1.1), v1), reason="New tariffs", source_name="pge_2026.xlsx"
+    )
     return {}
 
 
