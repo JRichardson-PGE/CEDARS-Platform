@@ -58,7 +58,10 @@ def test_same_as_links_records_to_the_fields_they_store(catalog):
     assert "CreditedPA" in by_name["budgets.BudgetResult.pa"].definition
 
 
-def test_field_pages_show_same_as_and_stored_in(client, catalog):
+def test_field_pages_show_same_as_and_stored_in(client, catalog, signed_in, cpuc_admin):
+    # the columns that store a field are for CPUC staff, as the Platform columns tab is
+    assert "budgets.BudgetResult.pa" not in client.get("/dictionary/fields/CreditedPA/").content.decode()
+    signed_in(cpuc_admin)
     page = client.get("/dictionary/fields/budgets.BudgetResult.pa/").content.decode()
     assert "Same as" in page and 'href="/dictionary/fields/CreditedPA/"' in page
     page = client.get("/dictionary/fields/CreditedPA/").content.decode()

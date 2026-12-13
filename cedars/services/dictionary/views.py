@@ -9,10 +9,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from cedars.core import engine_docs
+from cedars.core import tables as table_sorting
 from cedars.services.accounts.service import AccessDenied
 
 from . import changes as changelog
 from . import forms, service, value_lists
+from . import places as places_of
 from .models import CatalogVersion, Code, Field, FieldRename, Usage, ValueList, ValueListVersion
 
 TABLES = {("calculations", "Measure"), ("calculations", "ProgramCost")}
@@ -25,55 +27,108 @@ def _version_or_404():
     return v
 
 
+# The two lists' columns: any heading sorts every row the filters keep, before paging (blanks last either way). The Fields tab opens by
+# kind, then group, then name; the Platform columns tab by table, then column.
+FIELD_COLUMNS = [
+    table_sorting.Column("name", "Field", value=lambda f: f.name),
+    table_sorting.Column("former", "Previously called", value=lambda f: ", ".join(f.former)),
+    table_sorting.Column("kind", "Kind", value=lambda f: (f.kind, f.group.lower(), f.name.lower())),
+    table_sorting.Column("group", "Group", value=lambda f: (f.group.lower(), f.name.lower())),
+    table_sorting.Column("used", "Used in", numeric=True, descending_first=True, value=lambda f: len(f.places) or None),
+    table_sorting.Column("unit", "Unit", value=lambda f: f.unit),
+    table_sorting.Column("definition", "Definition", value=lambda f: f.definition),
+    table_sorting.Column("state", "State", value=lambda f: (f.state, f.retired_from or timezone.localdate(), f.name.lower())),
+]
+COLUMN_COLUMNS = [
+    table_sorting.Column("name", "Column", value=lambda f: f.name),
+    table_sorting.Column("group", "Table", value=lambda f: (f.group.lower(), f.name.lower())),
+    table_sorting.Column("same_as", "Same as", value=lambda f: ", ".join(f.same_as or [])),
+    table_sorting.Column("type", "Type", value=lambda f: f.data_type),
+    table_sorting.Column("definition", "Definition", value=lambda f: f.definition),
+    table_sorting.Column("state", "State", value=lambda f: (f.state, f.retired_from or timezone.localdate(), f.name.lower())),
+]
+PER_PAGE = 100
+
+
 def index(request):
-    """The public data dictionary: every field, searchable, with its attributes one click away."""
+    """The data dictionary: every field people file or read, once, with the names it replaced and every place it is used, searchable,
+    filtered by kind, group and place, and sorted by any column (?sort=). CPUC staff also have a second tab, the platform's own columns
+    (?view=columns), with the field each one stores."""
     v = _version_or_404()
+    staff = places_of.sees_columns(request.user)
+    # ?kind=record is how links named the platform's columns before they had a tab of their own
+    asked = "columns" if request.GET.get("view") == "columns" or request.GET.get("kind") == Field.Kind.RECORD else "fields"
+    view = "columns" if asked == "columns" and staff else "fields"
     q = request.GET.get("q", "").strip()
     kind = request.GET.get("kind", "")
     state = request.GET.get("state", "")
+    group = request.GET.get("group", "")
+    place = request.GET.get("place", "")
     fields = Field.objects.filter(version=v).prefetch_related("aliases")
+    fields = fields.filter(kind=Field.Kind.RECORD) if view == "columns" else fields.exclude(kind=Field.Kind.RECORD)
     if q:
         fields = fields.filter(Q(name__icontains=q) | Q(definition__icontains=q) | Q(aliases__name__icontains=q)).distinct()
-    if kind in Field.Kind.values:
+    if view == "fields" and kind in Field.Kind.values and kind != Field.Kind.RECORD:
         fields = fields.filter(kind=kind)
-    group = request.GET.get("group", "")
     if group:
         fields = fields.filter(group=group)
-    # an upload table's fields ("calculations.Measure"), as the "Before you upload" line under each file control links them
-    upload_table = request.GET.get("table", "")
-    module, _, table = upload_table.partition(".")
-    if table:
-        fields = fields.filter(usages__module=module, usages__table=table).distinct()
+    # an upload table's fields ("calculations.Measure"), as the "Before you upload" line under each file control links them: that
+    # table's place in the Used in filter
+    module, _, table = request.GET.get("table", "").partition(".")
+    if table and not place:
+        place = places_of.calculation_place(module, table)
     if state == "retired":
         fields = fields.filter(state=Field.State.RETIRED)
     elif state != "all":  # in use, and those retiring later (retired fields stay, shown on request)
         fields = fields.exclude(state=Field.State.RETIRED, retired_from__lte=timezone.localdate())
-    page = Paginator(fields.order_by("kind", "group", "name"), 100).get_page(request.GET.get("page"))
-    tables = sorted({(u.module, u.table) for u in Usage.objects.filter(field__version=v)})
+    rows = list(fields)
+    by_place = places_of.places(v) if view == "fields" else {}
+    for f in rows:
+        f.places = by_place.get(f.name, [])
+        f.former = [a.name for a in f.aliases.all()]
+    if place and view == "fields":
+        rows = [f for f in rows if place in f.places]
+    columns = COLUMN_COLUMNS if view == "columns" else FIELD_COLUMNS
+    sort = table_sorting.sorting(request.GET, columns, "group" if view == "columns" else "kind", drop=("page",))
+    rows = sort.rows(rows, columns)
+    page = Paginator(rows, PER_PAGE).get_page(request.GET.get("page"))
     query = request.GET.copy()
     query.pop("page", None)
+    kinds = [(value, text) for value, text in Field.Kind.choices if value != Field.Kind.RECORD]
+    group_kinds = [Field.Kind.RECORD] if view == "columns" else [k for k, _ in kinds]
     return render(
         request,
         "dictionary/index.html",
         {
             "catalog": v,
+            "view": view,
+            "staff": staff,
             "page": page,
+            "sort": sort,
             "q": q,
             "kind": kind,
-            "kinds": Field.Kind.choices,
+            "kinds": kinds,
             "group": group,
-            "upload_table": upload_table,
+            "place": place,
+            "places": places_of.all_places(by_place) if view == "fields" else [],
             "groups": list(
-                Field.objects.filter(version=v, kind=Field.Kind.RECORD).order_by("group").values_list("group", flat=True).distinct()
+                Field.objects.filter(version=v, kind__in=group_kinds).order_by("group").values_list("group", flat=True).distinct()
             ),
             "state": state,
-            "tables": tables,
+            "tables": sorted({(u.module, u.table) for u in Usage.objects.filter(field__version=v)}),
             "query": query.urlencode(),
-            "total": fields.count(),
+            "total": len(rows),
+            "field_count": Field.objects.filter(version=v).exclude(kind=Field.Kind.RECORD).count(),
+            "column_count": Field.objects.filter(version=v, kind=Field.Kind.RECORD).count() if staff else 0,
             "today": timezone.localdate(),
-            "retired_count": Field.objects.filter(version=v, state=Field.State.RETIRED).count(),
+            "retired_count": _retired_count(v, view),
         },
     )
+
+
+def _retired_count(v, view: str) -> int:
+    qs = Field.objects.filter(version=v, state=Field.State.RETIRED)
+    return qs.filter(kind=Field.Kind.RECORD).count() if view == "columns" else qs.exclude(kind=Field.Kind.RECORD).count()
 
 
 FIELD_CODES_PER_PAGE = 50
@@ -112,6 +167,9 @@ def detail(request, name):
         if now:
             return redirect("dictionary:field", now.name)
         raise Http404
+    staff = places_of.sees_columns(request.user)
+    if f.kind == Field.Kind.RECORD and not staff:  # the platform's own columns are for CPUC staff
+        raise Http404
     from cedars.services.releases import mandates
 
     values = _field_values(request, f)
@@ -134,18 +192,21 @@ def detail(request, name):
             "mandates": mandates.for_field(f.name),
             "can_retire": changelog.can_retire(request.user),
             "doc_ref": engine_docs.reference(f.doc_link) if f.doc_link else None,
-            "same_as": _same_as(f, v),
+            "same_as": _same_as(f, v, staff),
+            "places": places_of.places(v).get(f.name, []) if f.kind != Field.Kind.RECORD else [],
         },
     )
 
 
-def _same_as(f: Field, v) -> dict:
+def _same_as(f: Field, v, staff: bool = True) -> dict:
     """The fields the column stores (its `same_as`) and the platform columns that store this field, each with whether the catalog has
     it (a name the catalog lacks is shown without a link)."""
     names = list(f.same_as or [])
     known = {x.lower(): x for x in Field.objects.filter(version=v, name__in=names).values_list("name", flat=True)}
     stores = [(n, n.lower() in known) for n in names]
-    stored_in = list(Field.objects.filter(version=v, same_as__contains=[f.name]).order_by("name").values_list("name", flat=True))
+    stored_in = (
+        list(Field.objects.filter(version=v, same_as__contains=[f.name]).order_by("name").values_list("name", flat=True)) if staff else []
+    )
     return {"stores": stores, "stored_in": stored_in}
 
 
@@ -250,7 +311,8 @@ def _download(content, filename, content_type):
 
 def catalog_csv(request):
     v = _version_or_404()
-    return _download(service.catalog_csv(v), f"cedars_field_catalog_{v.pk}.csv", "text/csv; charset=utf-8")
+    columns = places_of.sees_columns(request.user)
+    return _download(service.catalog_csv(v, columns=columns), f"cedars_field_catalog_{v.pk}.csv", "text/csv; charset=utf-8")
 
 
 def crosswalk_csv(request):

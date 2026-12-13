@@ -8,6 +8,7 @@ from django.core.management import CommandError, call_command
 
 from cedars.services.dictionary import platform, service
 from cedars.services.dictionary.models import CatalogVersion, Field
+from tests.conftest import page_only
 from tests.test_us_spelling import BRITISH
 
 CATALOG = Path(__file__).parent.parent / "data" / "dictionary" / "recet-0.1.112.json"
@@ -88,11 +89,29 @@ def test_loaded_with_the_engine_catalog(catalog):
     assert "submissions.SubmissionVersion.status" in service.catalog_csv() and "confirmed = Confirmed" in service.catalog_csv()
 
 
-def test_dictionary_pages_show_platform_records(client, catalog):
-    r = client.get("/dictionary/?kind=record&group=Budgets: fund shift lines")
+def test_platform_columns_are_for_cpuc_staff(client, catalog, signed_in, cpuc_admin, pge_admin):
+    # signed out, or a PA: the Fields list only, no column pages, no columns in the catalog download or site search
+    for who in (None, pge_admin):
+        if who:
+            signed_in(who)
+        page = page_only(client.get("/dictionary/?view=columns&q=FundShiftLine").content.decode())
+        assert "budgets.FundShiftLine.amount" not in page and "Platform columns (" not in page and "<h2>Fields</h2>" in page
+        assert client.get("/dictionary/fields/submissions.SubmissionVersion.status/").status_code == 404
+        assert "submissions.SubmissionVersion.status" not in client.get("/dictionary/catalog.csv").content.decode()
+        assert "submissions.SubmissionVersion.status" not in client.get("/search/", {"q": "SubmissionVersion"}).content.decode()
+    signed_in(cpuc_admin)
+    assert "submissions.SubmissionVersion.status" in client.get("/dictionary/catalog.csv").content.decode()
+
+
+def test_dictionary_pages_show_platform_records(client, catalog, signed_in, cpuc_admin):
+    signed_in(cpuc_admin)
+    r = client.get("/dictionary/?kind=record&group=Budgets: fund shift lines")  # the old link: the Platform columns tab
     page = r.content.decode()
     assert r.status_code == 200 and "budgets.FundShiftLine.amount" in page and "ElecBen" not in page
-    assert "Platform records" in page
+    assert 'aria-current="page">Platform columns (' in page
+    # a column that stores a field names it under Same as
+    page = client.get("/dictionary/", {"view": "columns", "q": "FundShiftLine.prg_id"}).content.decode()
+    assert 'href="/dictionary/fields/PrgID/">PrgID</a>' in page
     r = client.get("/dictionary/fields/submissions.SubmissionVersion.status/")
     page = r.content.decode()
     assert r.status_code == 200 and "Allowed values" in page and "<code>confirmed</code>" in page

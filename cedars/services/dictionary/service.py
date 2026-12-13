@@ -304,7 +304,9 @@ def json_schema(module: str, table: str, version: CatalogVersion | None = None) 
     }
 
 
-def catalog_csv(version: CatalogVersion | None = None) -> str:
+def catalog_csv(version: CatalogVersion | None = None, *, columns: bool = True) -> str:
+    """Every field of the catalog as CSV; without `columns`, the platform's own columns (kind record) are left out, as they are for
+    anyone but CPUC staff."""
     version = version or current()
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
@@ -312,7 +314,10 @@ def catalog_csv(version: CatalogVersion | None = None) -> str:
         ["name", "kind", "group", "definition", "data_type", "max_length", *ATTRIBUTES, "also_known_as", "documentation", "state"]
         + ["retired_from", "values", "same_as"]
     )
-    for f in Field.objects.filter(version=version).prefetch_related("aliases").order_by("kind", "group", "name"):
+    rows = Field.objects.filter(version=version).prefetch_related("aliases").order_by("kind", "group", "name")
+    if not columns:
+        rows = rows.exclude(kind=Field.Kind.RECORD)
+    for f in rows:
         w.writerow(
             [
                 f.name,

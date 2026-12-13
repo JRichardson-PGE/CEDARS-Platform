@@ -1026,6 +1026,14 @@ erDiagram
   }
 ```
 
+The dictionary's list (`/dictionary/`) has two tabs. **Fields** lists every input, output and filed field once, with its older
+names (its aliases) and every place it is used (`dictionary/places.py`: its calculation tables from `Usage`, "Calculation run, results"
+for an output, and each filing specification table that has it under its name or another accepted name, read from each
+specification's current version); it filters by kind, group and place and sorts by any column (`core/tables.py`). **Platform
+columns** (`?view=columns`) lists the platform's own columns (kind `record`) with the field each one stores ("Same as"). Only CPUC
+staff and CPUC system administrators see that tab, a column's own page, the "Stored in" list on a field's page, columns in the
+catalog download and columns in site search (`places.sees_columns`).
+
 **PII vault** (`cedars.services.vault`, its own database)
 
 ```mermaid
