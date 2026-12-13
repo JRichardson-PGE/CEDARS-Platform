@@ -20,7 +20,7 @@ from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import cost_tests
 from cedars.services.refdata.models import PackVersion
 
-from . import dispatch, drafts, forms, input_templates, purposes, result_views, run_files, service, walkchart
+from . import dispatch, drafts, forms, input_templates, jobfiles, purposes, result_views, run_files, service, walkchart
 from . import results as results_mod
 from . import walkthrough as walk
 from .models import EngineRelease, InputDraft, NewRunMode, Run
@@ -284,6 +284,7 @@ def new_run(request):
             "form": form,
             "mode": mode,
             "uses": form.uses(),
+            "zip_names": jobfiles.preview_names(),
             "releases": releases,
             "service": service,
             "draft": draft,

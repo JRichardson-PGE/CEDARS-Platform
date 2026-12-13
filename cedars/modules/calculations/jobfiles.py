@@ -425,3 +425,24 @@ def check_cet_outputs(path: Path) -> None:
     names = {c.strip().strip('"').lower() for c in first.split("|" if first.count("|") > first.count(",") else ",")}
     if not names & {"cet_id", "ceinputid"}:
         raise JobFileError("The CET outputs file has no CET_ID column: upload the outputs CSV of the CET run to compare with.")
+
+
+def preview_names() -> dict:
+    """What New run's script needs to name the files of a chosen job zip as the platform will (KNOWN, the stems; labels; suffixes):
+    the same rules as members(), shown before the upload."""
+    names = {"measure": "Measure records (required)", "programcost": "Program costs"}
+    names |= {stem: OPTIONAL[n][1] for stem, n in OPTIONAL_FILE_NAMES.items()}
+    names |= {stem: EXTRA[n][0] for stem, n in EXTRA_FILE_NAMES.items()}
+    suffixes = {"measure": list(SUFFIXES), "programcost": list(SUFFIXES)}
+    suffixes |= {stem: list(OPTIONAL_SUFFIXES) for stem in OPTIONAL_FILE_NAMES}
+    suffixes |= {stem: list(EXTRA[n][1]) for stem, n in EXTRA_FILE_NAMES.items()}
+    not_used = [stem for stem, n in OPTIONAL_FILE_NAMES.items() if n in ("programs", "sw_factors")]
+    analysis = [stem for stem, n in EXTRA_FILE_NAMES.items() if n in ("acc_electric", "acc_gas", "cost_tests")]
+    return {
+        "labels": names,
+        "suffixes": suffixes,
+        "known": KNOWN_NAMES,
+        "not_used": not_used,
+        "analysis_only": analysis,
+        "skipped": sorted(SKIPPED_NAMES),
+    }

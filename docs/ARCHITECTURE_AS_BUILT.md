@@ -3292,7 +3292,9 @@ summarize. A pull request that builds part of a service or module updates its su
     (Setting,Value rows by the job API's names, `service.RUN_OPTIONS`, also a workbook sheet), which New run and the API apply before
     the request is made (a setting changed on the page or sent by the call wins, then RunOptions, then the purpose) and the run notes.
     `service.create_run` takes the zip's CET outputs, cost-test set and avoided costs out first (`_zip_extras`). A name the zip does
-    not take is refused with the nearest one it does (`jobfiles.suggestion`). A job's own program metadata and statewide factors are noted as not used, since the program registry and the
+    not take is refused with the nearest one it does (`jobfiles.suggestion`). On choosing a zip, New run's script lists its files as
+    the platform will read them before anything is sent (`jobfiles.preview_names`, the zip's central directory read in the browser,
+    RunOptions unzipped when the browser can), marking a name it does not take with the nearest one. A job's own program metadata and statewide factors are noted as not used, since the program registry and the
     allocation version are every run's; a replica takes none.
   - The job spec for ReCET's `recet worker run` (`jobspec.py`).
   - Local and AWS Batch dispatch (`dispatch.py`, `calculations_worker`, `calculations_sync`). A local worker records the release it runs

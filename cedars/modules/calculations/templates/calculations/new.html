@@ -58,6 +58,12 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     {{ form.name.as_field_group }}
     {% if draft %}<input type="hidden" name="draft" value="{{ draft.pk }}">{% else %}{% if rerun %}<input type="hidden" name="from" value="{{ rerun.pk }}">{% endif %}{{ form.job.as_field_group }}{% endif %}
     </div>
+    {% comment %}What the chosen job zip holds, as the platform will read it, before anything is sent (new_run.js reads the zip's own
+    list of files in the browser). Without scripts the same checks run when the form is sent.{% endcomment %}
+    <div id="zip-contents" class="zip-contents" hidden>
+      <p class="small" id="zip-summary"></p>
+      <ul class="zip-list"></ul>
+    </div>
     </div>
   </fieldset>
   <section class="uses" id="uses" aria-labelledby="uses-h">
@@ -208,4 +214,4 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if form %}{{ form.purposes_json|json_script:"run-purposes" }}<script src="{% static 'calculations/new_run.js' %}" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if form %}{{ form.purposes_json|json_script:"run-purposes" }}{{ zip_names|json_script:"zip-names" }}<script src="{% static 'calculations/new_run.js' %}" defer></script>{% endif %}{% endblock %}
