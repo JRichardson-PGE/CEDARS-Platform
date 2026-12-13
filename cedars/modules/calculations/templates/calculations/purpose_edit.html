@@ -6,7 +6,7 @@
 <p class="wide-text">{% if purpose %}A change to the settings makes version {{ purpose.current.number|add:1 }}; runs already made keep the version they used.
 The details (name, description, order and dates) change in place.{% if purpose.past_due %}</p>
 <p class="wide-text" id="correction-note"><span class="status warn">Correction</span> {{ purpose.deadline.plain_name }} was due
-{{ purpose.deadline.due_at|date:"Y-m-d" }}. A change now is a correction: it is shown on the purpose page with your explanation, so
+{{ purpose.deadline.due_at|date_words }}. A change now is a correction: it is shown on the purpose page with your explanation, so
 filers can see what changed and whether to run again.{% endif %}{% else %}The purpose starts at version 1.{% endif %} Every change is kept in the audit trail with its reason.</p>
 <form method="post" class="stack wide-form" novalidate>{% csrf_token %}
   {% if form.non_field_errors %}<div class="alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}

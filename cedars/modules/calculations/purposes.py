@@ -318,7 +318,9 @@ def filing_words(p: RunPurpose) -> str:
     """The purpose page's line on its filing."""
     if not p.deadline_id:
         return "None: it is not for one filing."
-    when = f"{timezone.localtime(p.deadline.due_at):%Y-%m-%d}"
+    from cedars.core.templatetags.ui import date_words
+
+    when = date_words(timezone.localtime(p.deadline.due_at))
     if p.past_due:
         n = p.versions.filter(after_due=True).count()
         fixes = f" {n} correction{'s' if n != 1 else ''} since, shown below." if n else ""
