@@ -3273,7 +3273,8 @@ summarize. A pull request that builds part of a service or module updates its su
     ran on (`Run.engine_release`). Change edits a release's calculations, ACCs, image and job definition with a reason, never its number;
     the Calculations box takes the codes `recet` / `cet-25.1` or the names the table shows.
   - Run purposes as data (Reference data, Run purposes, `purposes.py`): CPUC system administrators add and change the standard runs
-    (2025-2027 Claims, the 2028-2035 application, the September 2027 true-up advice letter to start, migration 0010), each change to a
+    (none to start: migration 0014 removes the five migration 0010 added, keeping one a run used, no longer offered, and one an
+    administrator changed), each change to a
     purpose's settings a new `RunPurposeVersion` with a reason and an audit event. The API's `run_purpose` fills in what a call leaves out;
     a run records the version and the settings it changed, and its page says "Custom (from ...)" when it changed any. A purpose may
     name its filing (`RunPurpose.deadline`, a filing calendar entry, migration 0012): its engine release is pinned then (`purposes._pinned`).

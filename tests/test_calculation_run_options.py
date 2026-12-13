@@ -15,10 +15,11 @@ from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import service as refdata
 
 from .conftest import sign_in
+from .purpose_seed import example_purposes  # noqa: F401 - fixture
 from .test_calculations import analyst, job_zip, release, request, worker  # noqa: F401 - fixtures
 from .test_calculations_api import bearer, key  # noqa: F401 - fixtures
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("example_purposes")]
 
 
 @pytest.fixture
