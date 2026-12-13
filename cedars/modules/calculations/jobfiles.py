@@ -1,8 +1,8 @@
 """A job's upload: one .zip holding Measure.csv and, optionally, ProgramCost.csv, as CET and ReCET take a job (ReCET 0.1.35), and any of
 ReCET's optional input files (`OPTIONAL`: run parameters, statewide allocation factors, program metadata, 8,760 electric profiles, gas
 monthly profiles; ReCET INPUT_FIELDS section 4), or ReCET's
-job workbook (.xlsx / .xlsm: a Measure sheet and the optional ProgramCost, RunParameters, SWAllocation, GasProfiles, Programs and
-Profiles8760 sheets; ReCET `recet/workbook.py`), which the worker takes as its `workbook` input. The platform reads the upload once,
+job workbook (.xlsx / .xlsm: a Measure sheet and the optional ProgramCost, RunParameters, SWAllocation, GasProfilesMonthly, Programs and
+ElectricProfiles8760 sheets; ReCET `recet/workbook.py`), which the worker takes as its `workbook` input. The platform reads the upload once,
 streaming, before the job is queued: the files or sheets it holds (the same rules as the engine's `web/jobzip.py` and `workbook.py`, so a
 wrong file is refused here and not after a wait in the queue), the number of measure records (the queue lane, the estimate, the record
 cap) and the earliest claim year (the statewide allocation version a run naming none uses). The engine checks everything else."""
@@ -23,7 +23,9 @@ SKIPPED_NAMES = {"thumbs.db", "desktop.ini"}
 YEAR_COLUMNS = ("ClaimYearQuarter",)
 # The job workbook's sheets (ReCET workbook.SHEETS), matched as the engine matches them: ignoring case, spaces and underscores. Any other
 # sheet (Instructions ...) is ignored, and a sheet with a header row but no data rows counts as not given.
-SHEETS = ("Measure", "ProgramCost", "RunParameters", "SWAllocation", "GasProfiles", "Programs", "Profiles8760")
+SHEETS = ("Measure", "ProgramCost", "RunParameters", "SWAllocation", "GasProfilesMonthly", "Programs", "ElectricProfiles8760")
+# The profile sheets' names before ReCET 0.1.111, still read (ReCET workbook.ALIASES).
+SHEET_ALIASES = {"GasProfiles": "GasProfilesMonthly", "Profiles8760": "ElectricProfiles8760"}
 WORKBOOK = "workbook"
 ZIP = "zip"
 # ReCET's optional input files (its New run's uploads and job spec inputs, ReCET `recet/jobspec.py` FILE_INPUTS): the job spec input name
@@ -34,8 +36,8 @@ OPTIONAL = {
     "run_parameters": ("RunParameters", "Run parameters", "45-run-parameters-csv-parquet-or-xlsx"),
     "sw_factors": ("SWAllocation", "Statewide allocation factors", "46-sw-allocation-factors-csv-parquet-or-xlsx"),
     "programs": ("Programs", "Program metadata", "48-program-metadata-csv-or-xlsx"),
-    "profiles_8760": ("Profiles8760", "8,760 electric profiles", "41-8760-hour-electric-profiles-csv-or-parquet-long-format"),
-    "profiles_gas": ("GasProfiles", "Gas monthly profiles", "42-gas-monthly-profiles-csv-or-parquet"),
+    "profiles_8760": ("ElectricProfiles8760", "8,760 electric profiles", "41-8760-hour-electric-profiles-csv-or-parquet-long-format"),
+    "profiles_gas": ("GasProfilesMonthly", "Gas monthly profiles", "42-gas-monthly-profiles-csv-or-parquet"),
 }
 OPTIONAL_FILE_NAMES = {  # normalized file stem -> input name
     "runparameters": "run_parameters",
@@ -44,8 +46,10 @@ OPTIONAL_FILE_NAMES = {  # normalized file stem -> input name
     "swfactors": "sw_factors",
     "programs": "programs",
     "programmetadata": "programs",
+    "electricprofiles8760": "profiles_8760",
     "profiles8760": "profiles_8760",
     "electric8760profiles": "profiles_8760",
+    "gasprofilesmonthly": "profiles_gas",
     "gasprofiles": "profiles_gas",
     "gasmonthlyprofiles": "profiles_gas",
 }
@@ -175,7 +179,7 @@ def members(z: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
 
 
 def optional_file_list() -> str:
-    return "RunParameters.csv, SWAllocation.csv, Programs.csv, Profiles8760.csv or GasProfiles.csv, or .parquet"
+    return "RunParameters.csv, SWAllocation.csv, Programs.csv, ElectricProfiles8760.csv or GasProfilesMonthly.csv, or .parquet"
 
 
 def extra_file_list() -> str:
@@ -247,7 +251,7 @@ def _sheet_key(name: str) -> str:
     return re.sub(r"[\s_]", "", name).lower()
 
 
-_SHEET_KEYS = {_sheet_key(n): n for n in SHEETS}
+_SHEET_KEYS = {_sheet_key(n): n for n in SHEETS} | {_sheet_key(old): new for old, new in SHEET_ALIASES.items()}
 
 
 def is_workbook(z: zipfile.ZipFile) -> bool:

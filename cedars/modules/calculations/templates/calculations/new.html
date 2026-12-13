@@ -17,24 +17,15 @@ as they stand now; the draft stays, to edit and run again. The run is queued and
 below to change. It uses the run's own job file{% if form.kept %} and the optional input files ticked below{% endif %} unless you
 upload others; the original run is not changed.</p>
 {% else %}
-<p>Upload the job as one .zip holding Measure.csv and, optionally, ProgramCost.csv, the way CET takes a job, or as ReCET's job
-workbook (.xlsx: a Measure sheet and, optionally, ProgramCost and ReCET's other sheets), or run a job you are editing in
-<a href="{% url 'calculations:drafts' %}">Edit inputs</a>. Optional files go in the zip too (Advanced lists them). The run is queued and priced by the engine release you choose;
-the run page shows its progress, and its files when it ends.</p>
-{% endif %}
-{% if input_templates %}
-<details id="input-templates">
-  <summary>Templates to download</summary>
-  <p class="small">The installed ReCET engine's own templates, as standalone ReCET gives them. The workbook's RunParameters sheet and the run
-  parameters file hold the chosen ACC's built-in values. Each file's columns are in ReCET's
-  <a href="{% url 'core:recet_doc' 'input-fields' %}">Input fields</a>.</p>
-  <ul>{% for t in input_templates %}<li>{{ t.label }}: {% for text, url in t.links %}<a href="{{ url }}" download>{{ text }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endfor %}</ul>
-</details>
+{% comment %}Jake, 2026-12-12: a short intro, with the engine's documentation linked here (in place of a "Before you upload" line).{% endcomment %}
+<p id="new-run-intro">Upload a job as a .zip of CSV files or as the job workbook, choose a run purpose, and start the run. Read about the
+<a href="{% url 'core:recet_doc' 'input-formats' %}">input formats</a>, the <a href="{% url 'core:recet_doc' 'input-fields' %}">input fields</a>
+and the <a href="{% url 'core:help_guide' 'calculations' %}">cost-effectiveness runs guide</a>. To build a job on screen, use
+<a href="{% url 'calculations:drafts' %}">Edit inputs</a>.</p>
 {% endif %}
 {% comment %}The form uses the window's width (Jake, 2026-11-03: a 640 px column left two thirds of a 1920 px window empty): each
 section's fields flow into as many columns as fit (.field-grid, about 20rem each), left to right in the order they are read, and fields that
 go together share a cell (.field-cell: a box and the option it turns on). See docs/DESIGN.md, Forms.{% endcomment %}
-{% url 'core:recet_doc' 'input-formats' as formats %}{% url 'core:recet_doc' 'input-fields' as infields %}{% before_upload template=formats template_label="the job's input formats" fields=infields fields_label="its input fields" rules_note="the engine checks the inputs before it prices them; filing checks are a run option" guide="calculations" guide_label="the cost-effectiveness runs guide" %}
 <form method="post" enctype="multipart/form-data" class="stack wide-form" novalidate data-upload-progress id="new-run-form" data-mode-url="{% url 'calculations:new_mode' %}">{% csrf_token %}
   {% comment %}Enter in a field starts the run: the form's first submit button is the default one, so it comes before the mode switch.{% endcomment %}
   <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true">Start the run</button>
@@ -45,7 +36,7 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
       <button type="submit" name="switch" value="basic" formnovalidate aria-pressed="{% if mode == 'basic' %}true{% else %}false{% endif %}">Basic</button>
       <button type="submit" name="switch" value="advanced" formnovalidate aria-pressed="{% if mode == 'advanced' %}true{% else %}false{% endif %}">Advanced</button>
     </div>
-    <p class="small" id="mode-hint">Basic: the run purpose sets everything else. Advanced: every setting. Runs started here are your own.</p>
+    <p class="small" id="mode-hint">Basic: the run purpose sets everything else. Advanced: every setting. Runs started here are only visible to you.</p>
   </div>
   <input type="hidden" name="mode" value="{{ mode }}">
   <input type="hidden" name="purpose_shown" value="{{ form.purpose.value|default_if_none:'' }}">
@@ -60,12 +51,53 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     </div>
     {% comment %}What the chosen job zip holds, as the platform will read it, before anything is sent (new_run.js reads the zip's own
     list of files in the browser). Without scripts the same checks run when the form is sent.{% endcomment %}
+    {% if input_templates and not draft %}
+    {% comment %}Jake, 2026-12-12: the templates sit right below the file selector, for the installed engine only: the workbook and the
+    zip, each blank and as an example with a few rows of made-up data in every file.{% endcomment %}
+    <details id="input-templates">
+      <summary>Templates for ReCET {{ input_templates.release }}</summary>
+      <div class="stack">
+      <div class="hscroll" tabindex="0" role="region" aria-label="Templates">
+      <table class="list">
+        <caption class="sr-only">Job templates, blank and filled in with example data</caption>
+        <thead><tr><th scope="col">Template</th><th scope="col">Blank</th><th scope="col">Example</th></tr></thead>
+        <tbody>{% for t in input_templates.rows %}<tr><th scope="row">{{ t.label }}</th><td><a href="{{ t.blank }}" download>Download blank</a></td><td><a href="{{ t.example }}" download>Download example</a></td></tr>{% endfor %}</tbody>
+      </table>
+      </div>
+      <p class="small">A blank template has the header rows only. An example has a few rows of made-up data in every file. Take out the
+      analysis-only files and it runs as it is, so you can start a run with it to see what comes out. Run parameters and the ACC slice are
+      the {{ input_templates.acc }} ACC's.</p>
+      <div class="hscroll" tabindex="0" role="region" aria-label="Files in the templates">
+      <table class="list">
+        <caption class="sr-only">Files in the templates, whether each is required, and what the example holds</caption>
+        <thead><tr><th scope="col">File</th><th scope="col">Needed?</th><th scope="col">What it is</th><th scope="col">In the example</th></tr></thead>
+        <tbody>{% for name, needed, what, example in input_templates.files %}<tr><th scope="row">{{ name }}</th><td>{% if needed == "Required" %}<strong>{{ needed }}</strong>{% else %}{{ needed }}{% endif %}</td><td>{{ what }}</td><td>{{ example }}</td></tr>{% endfor %}</tbody>
+      </table>
+      </div>
+      <p class="small">Leave out the optional files you do not use. The workbook has a sheet for each file but CETOutputs, the ACC files and
+      CostTests, which go only in a zip. A file is found by its name (case, spaces, underscores and dashes ignored); the names
+      Profiles8760 and GasProfiles are still read. Columns are in ReCET's
+      <a href="{% url 'core:recet_doc' 'input-fields' %}#4-supplied-input-files">Input fields, section 4</a>.</p>
+      </div>
+    </details>
+    {% endif %}
     <div id="zip-contents" class="zip-contents" hidden>
       <p class="small" id="zip-summary"></p>
       <ul class="zip-list"></ul>
     </div>
     </div>
   </fieldset>
+  {% comment %}Jake, 2026-12-12: Start the run comes right after the basic settings, above what the run will use; Advanced follows.{% endcomment %}
+  <p class="small" id="stops-note">A format problem in the job (a missing column, a value of the wrong kind) stops the run before it is
+  priced, unless Price what passes (in Advanced) leaves those records out. Filing checks never stop a run; what they find is listed on the
+  run's page. <span id="check-only-help">Check the inputs only runs the checks without pricing. CET replicas do not offer it.</span></p>
+  <div class="actions"><button type="submit" class="primary">Start the run</button>
+    <button type="submit" name="preflight_only" value="1" aria-describedby="check-only-help">Check the inputs only</button>
+    <a href="{% if draft %}{% url 'calculations:draft' draft.pk %}{% elif rerun %}{% url 'calculations:run' rerun.pk %}{% else %}{% url 'calculations:runs' %}{% endif %}">Cancel</a></div>
+  <div id="upload-progress" class="upload-progress" hidden>
+    <progress max="100" value="0" aria-label="Upload">0%</progress>
+    <p class="small" data-upload-text></p>
+  </div>
   <section class="uses" id="uses" aria-labelledby="uses-h">
     <h2 id="uses-h" class="uses-title">This run will use: <span id="uses-name"{% if uses.custom %} class="custom"{% endif %}>{{ uses.title }}</span></h2>
     <dl id="uses-rows">{% for label, words in uses.rows %}<div><dt>{{ label }}</dt><dd data-uses="{{ forloop.counter0 }}">{{ words }}</dd></div>{% endfor %}</dl>
@@ -138,31 +170,9 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
   <div class="fieldset-row">
   <fieldset class="grow" id="job-files"><legend>Optional input files</legend>
     <div class="stack">
-    <p class="small">Everything else a run takes comes in the job zip, found by its file name (case, spaces, underscores, dashes and a
-    leading "template" ignored), or as a sheet of the job workbook. A file the zip cannot take is refused before anything is queued, with
-    the nearest name it does take. Columns are in ReCET's <a href="{% url 'core:recet_doc' 'input-fields' %}#4-supplied-input-files">Input
-    fields, section 4</a>.</p>
-    <details id="zip-files">
-    <summary>Files the job zip can hold</summary>
-    <div class="hscroll" tabindex="0" role="region" aria-label="Files the job zip can hold">
-    <table class="list">
-      <caption class="sr-only">Files the job zip can hold, and what each is for</caption>
-      <thead><tr><th scope="col">File in the zip</th><th scope="col">Workbook sheet</th><th scope="col">What it is</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Measure.csv</th><td>Measure</td><td>The measure records (required)</td></tr>
-        <tr><th scope="row">ProgramCost.csv</th><td>ProgramCost</td><td>Program costs</td></tr>
-        <tr><th scope="row">RunParameters.csv</th><td>RunParameters</td><td>Discount rates, base year and gas CO2 for the PAs it lists</td></tr>
-        <tr><th scope="row">Profiles8760.csv or .parquet</th><td>Profiles8760</td><td>8,760 electric profiles the measures name</td></tr>
-        <tr><th scope="row">GasProfiles.csv</th><td>GasProfiles</td><td>Gas monthly profiles the measures name</td></tr>
-        <tr><th scope="row">ACCElectric.parquet or .csv</th><td>None</td><td>Electric avoided costs in place of the ACC's (analysis runs only)</td></tr>
-        <tr><th scope="row">ACCGas.parquet or .csv</th><td>None</td><td>Gas avoided costs in place of the ACC's (analysis runs only)</td></tr>
-        <tr><th scope="row">CostTests.yaml</th><td>None</td><td>A cost-test set of your own (analysis runs only)</td></tr>
-        <tr><th scope="row">CETOutputs.csv</th><td>None</td><td>A CET run's outputs to compare with, measure by measure</td></tr>
-        <tr><th scope="row">RunOptions.csv</th><td>RunOptions</td><td>The run's settings as Setting,Value rows, by the job API's names (e.g. compare_with,2026). A setting you change on this page wins, then RunOptions, then the run purpose</td></tr>
-      </tbody>
-    </table>
-    </div>
-    </details>
+    <p class="small">Everything else a run takes comes in the job zip, found by its file name, or as a sheet of the job workbook: the
+    templates under the job file list each file. A file the zip cannot take is refused before anything is queued, with the nearest name
+    it does take.</p>
     <p class="small">ReCET's own calculation takes these; a CET replica takes none of them. The <a href="{% url 'programs:catalog' %}">program
     registry</a> is every run's program metadata and statewide programs are allocated with the allocation version chosen here, so a job's
     own Programs or SWAllocation table is noted on the run's page as not used.</p>
@@ -199,17 +209,6 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     <p class="small">Make or change templates on the <a href="{% url 'calculations:templates' %}">output templates</a> page.</p>
     </div>
   </fieldset>
-  </div>
-  <p class="small" id="stops-note">A problem with the job's format (a missing column, a value of the wrong kind) stops the run before it is
-  priced, unless Price what passes (in Advanced) leaves out the records with one; filing checks never stop it, and what they find is listed on the run's page. <span id="check-only-help">Check the inputs only
-  runs the engine's input checks (and the filing checks, when chosen) without pricing: a quick way to see what a run would flag. CET
-  replicas do not offer it.</span></p>
-  <div class="actions"><button type="submit" class="primary">Start the run</button>
-    <button type="submit" name="preflight_only" value="1" aria-describedby="check-only-help">Check the inputs only</button>
-    <a href="{% if draft %}{% url 'calculations:draft' draft.pk %}{% elif rerun %}{% url 'calculations:run' rerun.pk %}{% else %}{% url 'calculations:runs' %}{% endif %}">Cancel</a></div>
-  <div id="upload-progress" class="upload-progress" hidden>
-    <progress max="100" value="0" aria-label="Upload">0%</progress>
-    <p class="small" data-upload-text></p>
   </div>
 </form>
 </div>

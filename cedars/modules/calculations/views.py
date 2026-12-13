@@ -323,40 +323,36 @@ def _template_accs(releases) -> list[str]:
     return sorted({a for r in releases for a in service.accs_for(r, service.RECET)}, reverse=True)
 
 
-def _input_template_links(releases) -> list[dict] | None:
-    """New run's template downloads: [{label, links: [(text, url)]}], one link per ACC for a template that differs by ACC. None when
-    the engine is not installed here (the templates are its own)."""
+def _input_template_links(releases) -> dict | None:
+    """New run's templates (input_templates.TEMPLATES), each blank and as an example, for the newest ACC ReCET's own calculation has:
+    {release, acc, rows: [{label, blank, example}], files: input_templates.ZIP_FILES}. None when the engine is not installed here (the
+    templates are its own)."""
     from django.urls import reverse
 
-    if input_templates.engine() is None:
+    eng = input_templates.engine()
+    if eng is None:
         return None
     accs = _template_accs(releases)
-    out = []
+    rows = []
     for t in input_templates.TEMPLATES.values():
         url = reverse("calculations:input_template", args=[t.kind])
-        if t.by_acc and accs:
-            links = [(f"{a} ACC", f"{url}?acc={a}") for a in accs]
-        else:
-            links = [(t.file, url)]
-        out.append({"label": t.label, "file": t.file, "links": links})
-    return out
+        rows.append({"label": t.label, "blank": url, "example": f"{url}?example=1"})
+    return {"release": eng[1], "acc": accs[0] if accs else "2026", "rows": rows, "files": input_templates.ZIP_FILES}
 
 
 @login_required
 def input_template(request, kind):
-    """One of the engine's input templates (input_templates.TEMPLATES), for New run."""
+    """One of New run's templates (input_templates.TEMPLATES), blank or (?example=1) the example, for the newest ACC offered."""
     if kind not in input_templates.TEMPLATES:
         raise Http404("No such template.")
     accs = _template_accs(service.releases())
-    acc = request.GET.get("acc") or (accs[0] if accs else "2026")
-    if acc not in accs:
-        raise Http404("No such ACC.")
+    acc = accs[0] if accs else "2026"
+    example = request.GET.get("example") == "1"
     try:
-        f = input_templates.path(kind, acc)
+        f = input_templates.path(kind, acc, example)
     except LookupError:
         raise Http404("The engine is not installed on this server, so its templates are not available.") from None
-    name = f.name if not input_templates.TEMPLATES[kind].by_acc else f.name.replace("template_", f"template_{acc}_acc_", 1)
-    return FileResponse(open(f, "rb"), as_attachment=True, filename=name)
+    return FileResponse(open(f, "rb"), as_attachment=True, filename=f.name)
 
 
 def _rerun_for(request):

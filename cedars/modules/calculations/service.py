@@ -43,7 +43,7 @@ from .models import EngineRelease, Run
 
 RECET = "recet"
 # A job workbook's sheets a CET replica refuses (ReCET cet_versions/job.REFUSED: supplied run parameters, statewide factors and profiles)
-REPLICA_REFUSED_SHEETS = ("RunParameters", "SWAllocation", "GasProfiles", "Profiles8760")
+REPLICA_REFUSED_SHEETS = ("RunParameters", "SWAllocation", "GasProfilesMonthly", "ElectricProfiles8760")
 OUTPUT_FORMATS = {"csv.zip": "CSV in zip files", "parquet": "Parquet", "xlsx": "Excel (up to 50,000 measures)"}
 FILING_CHECKS = {"": "None", "claims": "Claims rules", "budget_filing": "Budget filing rules"}
 # Settings a replica (a past CET release) does not take: ReCET's engine refuses them for replicas (cet_versions/job.REFUSED).

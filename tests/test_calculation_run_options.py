@@ -230,7 +230,9 @@ def test_basic_asks_for_the_purpose_the_job_and_a_name_and_advanced_holds_the_re
     assert job.count("<select") + job.count("<input") == 3 and 'name="run_for"' not in page
     assert '<div id="advanced" class="stack" hidden>' in page
     assert 'value="basic" formnovalidate aria-pressed="true"' in page
-    advanced = _section(page, 'id="advanced"', '<p class="small" id="stops-note">')
+    # Jake, 2026-12-12: Start the run follows the basic settings, then what the run will use, then Advanced
+    assert page.index('id="the-job"') < page.index('class="primary">Start the run') < page.index('id="uses"') < page.index('id="advanced"')
+    advanced = _section(page, 'id="advanced"', "</form>")
     for name in (
         "engine",
         "acc_version",
