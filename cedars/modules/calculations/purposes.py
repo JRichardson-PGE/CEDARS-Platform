@@ -216,7 +216,7 @@ def check(kind: str, settings: dict) -> dict:
 
 
 ATTRS = ("name", "kind", "description", "position", "offered_from", "offered_until", "deadline")
-LOCKED_ATTRS = ("description", "position", "offered_until")  # what may still change once a purpose is locked
+CORRECTED_ATTRS = ("name", "kind", "deadline")  # details whose change after the filing was due is a correction, like a settings change
 
 
 def _pinned(st: dict, deadline) -> dict:
@@ -287,29 +287,24 @@ def change_purpose(actor, p: RunPurpose, *, settings: dict, reason: str, **attrs
         raise AccessDenied(f"There is already a purpose named {name}.")
     _check_dates(attrs.get("offered_from", p.offered_from), attrs.get("offered_until", p.offered_until))
     st = _pinned(check(attrs.get("kind", p.kind), settings), attrs.get("deadline", p.deadline))
-    if p.locked:
-        moved = [k for k, v in attrs.items() if k not in LOCKED_ATTRS and v != getattr(p, k)]
-        current = p.current
-        if moved or (current is not None and full(current.settings) != st):
-            raise AccessDenied(
-                f"{p.name} is locked to its filing: its settings, name, kind and filing never change, so a run that uses it again is "
-                "priced as the filing was. Add a new purpose for a fix; only its description, order and last day offered change here."
-            )
+    after_due = p.past_due  # a correction to a filing already due (Jake, 2026-12-13): allowed, explained, and shown as one
     before = audit.snapshot(p, ATTRS)
     for k, v in attrs.items():
         setattr(p, k, v.strip() if isinstance(v, str) and k == "name" else v)
     p.save()
     after = audit.snapshot(p, ATTRS)
     if after != before:
-        audit.record("run_purpose.changed", obj=p, before=before, after=after, reason=reason, actor=actor)
+        corrected = after_due and any(before[k] != after[k] for k in CORRECTED_ATTRS)
+        action = "run_purpose.corrected" if corrected else "run_purpose.changed"
+        audit.record(action, obj=p, before=before, after=after, reason=reason, actor=actor)
     current = p.current
     if current is not None and full(current.settings) == st:
         return None
     v = RunPurposeVersion.objects.create(
-        purpose=p, number=(current.number if current else 0) + 1, settings=st, reason=reason, created_by=actor
+        purpose=p, number=(current.number if current else 0) + 1, settings=st, reason=reason, after_due=after_due, created_by=actor
     )
     audit.record(
-        "run_purpose.new_version",
+        "run_purpose.corrected" if after_due else "run_purpose.new_version",
         obj=p,
         before={"version": current.number, "settings": current.settings} if current else None,
         after={"version": v.number, "settings": v.settings},
@@ -319,36 +314,21 @@ def change_purpose(actor, p: RunPurpose, *, settings: dict, reason: str, **attrs
     return v
 
 
-@transaction.atomic
-def lock_purpose(actor, p: RunPurpose, *, reason: str) -> RunPurpose:
-    """Lock a purpose before its filing is due (a CPUC system administrator, with a reason). Its release is pinned first when it
-    named none (a new version), and its settings never change again."""
-    if not can_manage(actor):
-        raise AccessDenied("Only a CPUC system administrator locks a run purpose.")
-    if not (reason or "").strip():
-        raise AccessDenied("Say why the purpose is locked; it is kept in the audit trail.")
-    if p.locked:
-        raise AccessDenied(f"{p.name} is already locked.")
-    current = p.current
-    st = _pinned(full(current.settings), p.deadline or True)
-    if st != full(current.settings):
-        change_purpose(actor, p, settings=st, reason=f"Release pinned when locked: {reason}")
-    p.locked_at, p.locked_by, p.locked_reason = timezone.now(), actor, reason.strip()[:500]
-    p.save(update_fields=["locked_at", "locked_by", "locked_reason"])
-    audit.record("run_purpose.locked", obj=p, after={"version": p.current.number}, reason=reason, actor=actor)
-    return p
+def filing_words(p: RunPurpose) -> str:
+    """The purpose page's line on its filing."""
+    if not p.deadline_id:
+        return "None: it is not for one filing."
+    from cedars.core.templatetags.ui import date_words
 
-
-def lock_words(p: RunPurpose) -> str:
-    """The purpose page's line on its lock."""
-    when = p.locks_at
-    filing = f" ({p.deadline.plain_name()})" if p.deadline_id else ""
-    if p.locked:
-        how = "by a CPUC system administrator" if p.locked_at else f"when its filing{filing} was due"
-        return f"Locked since {timezone.localtime(when):%Y-%m-%d} {how}: its settings never change."
-    if when is not None:
-        return f"Locks when its filing{filing} is due, {timezone.localtime(when):%Y-%m-%d}; its settings never change after that."
-    return "Not locked: it names no filing."
+    when = date_words(timezone.localtime(p.deadline.due_at))
+    if p.past_due:
+        n = p.versions.filter(after_due=True).count()
+        fixes = f" {n} correction{'s' if n != 1 else ''} since, shown below." if n else ""
+        return (
+            f"{p.deadline.plain_name()}, due {when}. A change now is a correction, made with an explanation; runs already made keep "
+            f"the version they used.{fixes}"
+        )
+    return f"{p.deadline.plain_name()}, due {when}. Its engine release is pinned; a change after that date is a correction."
 
 
 def _check_dates(start, end):

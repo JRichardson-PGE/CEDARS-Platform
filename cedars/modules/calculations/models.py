@@ -184,20 +184,17 @@ class RunPurpose(models.Model):
     position = models.PositiveSmallIntegerField(default=100, help_text="Order on New run's list, smallest first")
     offered_from = models.DateField(null=True, blank=True, help_text="Offered on New run from this day; blank: from now")
     offered_until = models.DateField(null=True, blank=True, help_text="Offered through this day; blank: until changed")
-    # Locked to a filing (Jake, 2026-12-12): a purpose that names a filing calendar entry locks when that filing is due, or earlier
-    # when a CPUC system administrator locks it; a locked purpose's settings never change (a fix is a new purpose), so a run that
-    # uses it again is priced exactly as the filing was.
+    # The filing it is for (Jake, 2026-12-12): naming one pins the engine release. A purpose never locks hard (Jake, 2026-12-13: a filing
+    # can be corrected and refiled after it is due); a change after the filing was due is a tracked correction with an explanation
+    # (RunPurposeVersion.after_due, audited run_purpose.corrected), and runs already made keep the version they used.
     deadline = models.ForeignKey(
         "submissions.Deadline",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
         related_name="+",
-        help_text="The filing it is for: it locks when the filing is due (blank: no filing, never locks by itself)",
+        help_text="The filing it is for; a change after it is due is a tracked correction (blank: no filing)",
     )
-    locked_at = models.DateTimeField(null=True, blank=True, help_text="Locked early by a CPUC system administrator (blank: not)")
-    locked_by = models.ForeignKey(conf.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
-    locked_reason = models.CharField(max_length=500, blank=True)
     created_by = models.ForeignKey(conf.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -212,18 +209,11 @@ class RunPurpose(models.Model):
         return self.versions.order_by("-number").first()
 
     @property
-    def locks_at(self):
-        """When its settings stop changing: locked early, else its filing's due time; None while it can still change."""
-        if self.locked_at is not None:
-            return self.locked_at
-        return self.deadline.due_at if self.deadline_id else None
-
-    @property
-    def locked(self) -> bool:
+    def past_due(self) -> bool:
+        """Its filing is due: a change now is a correction, shown as one."""
         from django.utils import timezone
 
-        at = self.locks_at
-        return at is not None and at <= timezone.now()
+        return bool(self.deadline_id) and self.deadline.due_at <= timezone.now()
 
 
 class RunPurposeVersion(models.Model):
@@ -234,6 +224,7 @@ class RunPurposeVersion(models.Model):
     number = models.PositiveIntegerField()
     settings = models.JSONField(default=dict)
     reason = models.CharField(max_length=500, blank=True)
+    after_due = models.BooleanField(default=False, help_text="Made after the purpose's filing was due: a correction")
     created_by = models.ForeignKey(conf.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 

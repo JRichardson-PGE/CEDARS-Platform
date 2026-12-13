@@ -763,10 +763,6 @@ class EngineReleaseForm(EngineReleaseChangeForm):
         return number
 
 
-class LockPurposeForm(forms.Form):
-    reason = forms.CharField(label="Why lock it now", max_length=500, help_text="Kept in the audit trail")
-
-
 class RunPurposeForm(forms.Form):
     """A run purpose: its details (name, kind, description, order, the dates it is offered) and the settings a run of it takes. A change
     to the settings is a new version; the reason is kept in the audit trail. `key` only when it is added (it never changes)."""
@@ -786,8 +782,8 @@ class RunPurposeForm(forms.Form):
         label="Filing it is for (optional)",
         required=False,
         queryset=Deadline.objects.active().order_by("due_at"),
-        empty_label="None: it never locks by itself",
-        help_text="It locks when this filing is due: its settings never change after that, and its engine release is pinned now",
+        empty_label="None: not for one filing",
+        help_text="Its engine release is pinned now; a change after the filing is due is a correction, shown on the purpose page",
     )
     release = forms.ChoiceField(label="Engine release", required=False)
     acc_version = forms.ChoiceField(label="ACC")
@@ -819,11 +815,17 @@ class RunPurposeForm(forms.Form):
 
     DETAILS = ("key", "name", "kind", "description", "position", "offered_from", "offered_until", "deadline")
 
-    def __init__(self, *args, adding=True, releases=(), **kwargs):
+    def __init__(self, *args, adding=True, correcting=False, releases=(), **kwargs):
         super().__init__(*args, **kwargs)
         if not adding:
             del self.fields["key"]
             self.fields["reason"].help_text = "Kept in the audit trail. A change to the settings makes a new version of the purpose."
+        if correcting:  # its filing is due: the change is a correction, its explanation shown with the version (Jake, 2026-12-13)
+            self.fields["reason"].label = "What is corrected, and why"
+            self.fields["reason"].help_text = (
+                "Shown on the purpose page with the new version and kept in the audit trail. Say whether runs already made "
+                "for the filing should be run again."
+            )
         self.fields["release"].choices = [("", "The default release")] + [(r.release, f"ReCET {r.release}") for r in releases]
         accs = sorted({a for r in releases for a in service.accs_for(r, service.RECET)}, reverse=True)
         self.fields["acc_version"].choices = [(a, f"{a} ACC") for a in accs]
