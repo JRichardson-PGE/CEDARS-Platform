@@ -1841,6 +1841,11 @@ def test_new_run_switch_and_purpose_work_with_the_keyboard(browser, site, scene)
     page.get_by_label("Run purpose").select_option(label="Scene claims")
     assert page.locator("#uses-name").inner_text() == "Scene claims (version 1)"
     assert page.locator("#id_acc_version").input_value() == "2024"
+    checks = page.locator("#id_filing_validation option")
+    assert checks.all_inner_texts() == ["None", "Claims rules"], "a claims purpose offers only its own filing checks"
+    page.get_by_label("Run purpose").select_option(value="")
+    assert checks.count() == 3, "Custom offers every filing check"
+    page.get_by_label("Run purpose").select_option(label="Scene claims")
     page.locator("#id_acc_version").select_option("2026")
     assert page.locator("#uses-name").inner_text() == "Custom (from Scene claims)"
     assert "ACC" in page.locator("#uses-foot").inner_text()
