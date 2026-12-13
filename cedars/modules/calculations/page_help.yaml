@@ -583,13 +583,14 @@ calculations/purpose:
   how:
     - CPUC system administrators change the purpose with Change. A change to its settings makes a new version; its name, description,
       order and dates change in place. Both are kept in the audit trail with the reason.
-    - A purpose for a filing locks when the filing is due; Lock it now locks it earlier, with a reason. Once locked, its settings, name,
-      kind and filing never change (a fix is a new purpose), so a run that uses it again is priced as the filing was.
+    - A purpose for a filing can still change after the filing is due, since a filing can be corrected and filed again. The button
+      reads Correct then; the new version is marked Correction and shows what was corrected and why. Runs already made keep the version
+      they used.
   see: calculations
   tour:
     - target: "#purpose-facts"
       title: The purpose
-      text: Its kind, the short name the API and job files use for it, whether new runs are offered it, and when it locks.
+      text: Its kind, the short name the API and job files use for it, whether new runs are offered it, and the filing it is for.
     - target: "#versions-h"
       title: Versions
       text: Each version's settings, when and why it was made, and how many runs used it.
@@ -606,12 +607,13 @@ calculations/purpose_edit:
     - Say why in the last box; it is kept in the audit trail with the change.
     - Leave Engine release at the default release to follow the default as it moves to new releases. A purpose for a filing is pinned
       to today's default release when it names the filing.
-    - Filing it is for names the filing calendar entry; the purpose locks when that filing is due and then never changes.
+    - Filing it is for names the filing calendar entry. After that filing is due a change is a correction. Say what is corrected and
+      whether runs already made should be run again; it is shown with the new version.
   see: administering
   tour:
     - target: "#purpose-details"
       title: The purpose
-      text: Its name, kind, description, order on the list, the dates New run offers it and the filing it locks with.
+      text: Its name, kind, description, order on the list, the dates New run offers it and the filing it is for.
     - target: "#purpose-settings"
       title: What a run of it takes
       text: The engine release, ACC, market effects, filing checks, cost-test set and statewide allocation.

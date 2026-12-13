@@ -110,6 +110,13 @@ def _text(v) -> str:
         return str(v)
 
 
+def checks_for(kind: str) -> list[str]:
+    """The filing checks a run of a purpose of this kind may take: its own kind's or none; an analysis purpose (and Custom) any."""
+    if kind == RunPurpose.Kind.ANALYSIS:
+        return list(service.FILING_CHECKS)
+    return ["", kind]
+
+
 class NewRunForm(forms.Form):
     """New run: the run purpose, the job file and, under Advanced, every setting. A purpose fills in the settings it sets; a setting the
     person changes wins and makes the run Custom. Every run started here is its starter's own (Jake, 2026-12-12): an organization sees
@@ -186,7 +193,13 @@ class NewRunForm(forms.Form):
         empty_label="None",
         help_text="A set you built (or one shared with your organization) on Cost-test sets, for an analysis run only, sent as its file",
     )
-    filing_validation = forms.ChoiceField(label="CEDARS filing checks", required=False, choices=list(service.FILING_CHECKS.items()))
+    filing_validation = forms.ChoiceField(
+        label="CEDARS filing checks",
+        required=False,
+        choices=list(service.FILING_CHECKS.items()),
+        help_text="The CEDARS rules the records are checked against; a finding never stops the run. A claims purpose offers the claims "
+        "rules or none, a budget filing purpose the budget filing rules or none, Custom every one",
+    )
     filing_year = forms.IntegerField(label="Filing year (optional)", required=False, min_value=2000, max_value=2100)
     include_societal = forms.BooleanField(label="Societal cost test (SCB and SCH)", required=False, initial=True)
     components = forms.BooleanField(
@@ -285,7 +298,13 @@ class NewRunForm(forms.Form):
         the settings changed."""
         return {
             "purposes": {
-                k: {"name": p.name, "version": p.current.number, "kind": p.kind, "values": self.purpose_values(k)}
+                k: {
+                    "name": p.name,
+                    "version": p.current.number,
+                    "kind": p.kind,
+                    "values": self.purpose_values(k),
+                    "checks": checks_for(p.kind),
+                }
                 for k, p in self.purposes.items()
             },
             "fields": list(PURPOSE_FORM_FIELDS),
@@ -464,6 +483,14 @@ class NewRunForm(forms.Form):
             self.add_error("job", str(e))
             options = {}
         self._apply_purpose(data, options)
+        p = self.purposes.get(data.get("purpose") or CUSTOM)
+        checks = data.get("filing_validation") or ""
+        if p is not None and checks not in checks_for(p.kind):
+            self.add_error(
+                "filing_validation",
+                f"{p.name} is checked against {service.FILING_CHECKS[p.kind].lower()} or none. Choose Custom as the run purpose to "
+                f"check the records against {service.FILING_CHECKS[checks].lower()}.",
+            )
         engine = data.get("engine", "")
         release, _, calc = engine.partition("|")
         data["release"] = self.releases.get(release)
@@ -770,10 +797,6 @@ class EngineReleaseForm(EngineReleaseChangeForm):
         return number
 
 
-class LockPurposeForm(forms.Form):
-    reason = forms.CharField(label="Why lock it now", max_length=500, help_text="Kept in the audit trail")
-
-
 class RunPurposeForm(forms.Form):
     """A run purpose: its details (name, kind, description, order, the dates it is offered) and the settings a run of it takes. A change
     to the settings is a new version; the reason is kept in the audit trail. `key` only when it is added (it never changes)."""
@@ -793,8 +816,8 @@ class RunPurposeForm(forms.Form):
         label="Filing it is for (optional)",
         required=False,
         queryset=Deadline.objects.active().order_by("due_at"),
-        empty_label="None: it never locks by itself",
-        help_text="It locks when this filing is due: its settings never change after that, and its engine release is pinned now",
+        empty_label="None: not for one filing",
+        help_text="Its engine release is pinned now; a change after the filing is due is a correction, shown on the purpose page",
     )
     release = forms.ChoiceField(label="Engine release", required=False)
     acc_version = forms.ChoiceField(label="ACC")
@@ -826,11 +849,17 @@ class RunPurposeForm(forms.Form):
 
     DETAILS = ("key", "name", "kind", "description", "position", "offered_from", "offered_until", "deadline")
 
-    def __init__(self, *args, adding=True, releases=(), **kwargs):
+    def __init__(self, *args, adding=True, correcting=False, releases=(), **kwargs):
         super().__init__(*args, **kwargs)
         if not adding:
             del self.fields["key"]
             self.fields["reason"].help_text = "Kept in the audit trail. A change to the settings makes a new version of the purpose."
+        if correcting:  # its filing is due: the change is a correction, its explanation shown with the version (Jake, 2026-12-13)
+            self.fields["reason"].label = "What is corrected, and why"
+            self.fields["reason"].help_text = (
+                "Shown on the purpose page with the new version and kept in the audit trail. Say whether runs already made "
+                "for the filing should be run again."
+            )
         self.fields["release"].choices = [("", "The default release")] + [(r.release, f"ReCET {r.release}") for r in releases]
         accs = sorted({a for r in releases for a in service.accs_for(r, service.RECET)}, reverse=True)
         self.fields["acc_version"].choices = [(a, f"{a} ACC") for a in accs]

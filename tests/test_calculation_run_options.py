@@ -347,3 +347,27 @@ def test_the_left_out_records_file_is_described_with_the_checks():
 
     kind = next(k for k in run_files.KINDS if k[1] == r"left_out_records_")
     assert kind[0] == "checks"
+
+
+def test_the_filing_checks_fit_the_purpose(web, tmp_path, release, cpuc_admin):  # noqa: F811
+    """A claims purpose is checked against the claims rules or none, a budget filing purpose the budget filing rules or none; Custom
+    and an analysis purpose take any (the page's script offers only those; the server refuses the rest)."""
+    claims = purposes.add_purpose(
+        cpuc_admin,
+        key="claims-test",
+        name="Claims test",
+        kind="claims",
+        settings={"acc_version": "2024", "allocate_statewide": False, "filing_validation": "claims"},
+        reason="for the test",
+    )
+    assert forms.checks_for("claims") == ["", "claims"] and forms.checks_for("analysis") == ["", "claims", "budget_filing"]
+    r = _purpose_post(web, tmp_path, claims.current, release, name="wrong rules", filing_validation="budget_filing")
+    assert r.status_code == 200 and "Claims test is checked against claims rules or none" in r.content.decode()
+    assert not Run.objects.filter(name="wrong rules").exists()
+    r = _purpose_post(web, tmp_path, claims.current, release, name="no rules", filing_validation="")
+    assert r.status_code == 302 and Run.objects.get(name="no rules").purpose_changes == ["filing_validation"]
+    p = _analysis(cpuc_admin, "any-rules", "Any rules", acc_version="2024")
+    r = _purpose_post(web, tmp_path, p.current, release, name="budget rules", filing_validation="budget_filing")
+    assert r.status_code == 302, r.content.decode()[:2000]
+    data = forms.NewRunForm(purposes=[claims, p], releases=[release]).purposes_json()
+    assert data["purposes"]["claims-test"]["checks"] == ["", "claims"] and len(data["purposes"]["any-rules"]["checks"]) == 3

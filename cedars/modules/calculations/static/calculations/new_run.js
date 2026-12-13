@@ -111,6 +111,20 @@
     if (e.tagName === "SELECT") return e.selectedIndex >= 0 ? e.options[e.selectedIndex].text : "";
     return e.value;
   }
+  // the filing checks a purpose offers: its own kind's or none; Custom and an analysis purpose every one (the server refuses the rest)
+  var checksSelect = el("filing_validation");
+  var allChecks = checksSelect ? Array.prototype.map.call(checksSelect.options, function (o) { return [o.value, o.text]; }) : [];
+  function fitChecks(key) {
+    if (!checksSelect) return;
+    var p = purposes[key];
+    var keep = p ? p.checks : null;
+    var current = checksSelect.value;
+    while (checksSelect.options.length) checksSelect.remove(0);
+    allChecks.forEach(function (c) {
+      if (!keep || keep.indexOf(c[0]) >= 0) checksSelect.add(new Option(c[1], c[0]));
+    });
+    checksSelect.value = keep && keep.indexOf(current) < 0 ? "" : current;
+  }
   function ownSet() {
     var b = el("cost_test_build");
     return !!(b && b.value);
@@ -157,6 +171,7 @@
   if (select) {
     select.addEventListener("change", function () {
       var p = purposes[select.value];
+      fitChecks(select.value);
       if (p) {
         fields.forEach(function (f) { setValue(f, p.values[f]); });
         if (shown) shown.value = select.value;
@@ -169,6 +184,7 @@
       }
     });
   }
+  fitChecks(select ? select.value : "");
   var lastCustom = refresh().custom;
   form.addEventListener("change", function (e) {
     if (e.target === select) return;

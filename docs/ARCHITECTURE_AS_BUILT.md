@@ -913,7 +913,7 @@ erDiagram
   User ||--o{ ResultView : owns
   RunPurpose ||--|{ RunPurposeVersion : "settings, versioned"
   RunPurposeVersion |o--o{ Run : "started from"
-  Deadline |o--o{ RunPurpose : "locks with"
+  Deadline |o--o{ RunPurpose : "is for"
   PackVersion ||--o{ TieOut : "checked by"
   PackVersion ||--o{ EtrmPermutation : "eTRM pack rows"
   PackVersion ||--o{ EtrmPackage : "eTRM pack summary"
@@ -952,12 +952,12 @@ erDiagram
     string kind "claims, budget_filing, analysis"
     date offered_from
     date offered_until
-    datetime locked_at "locked early"
   }
   RunPurposeVersion {
     int number "1, 2 ... per purpose"
     json settings "release, ACC, market effects, checks ..."
     string reason
+    bool after_due "a correction after the filing was due"
   }
   Worker {
     string name UK "host:pid"
@@ -3276,17 +3276,19 @@ summarize. A pull request that builds part of a service or module updates its su
     (2025-2027 Claims, the 2028-2035 application, the September 2027 true-up advice letter to start, migration 0010), each change to a
     purpose's settings a new `RunPurposeVersion` with a reason and an audit event. The API's `run_purpose` fills in what a call leaves out;
     a run records the version and the settings it changed, and its page says "Custom (from ...)" when it changed any. A purpose may
-    name its filing (`RunPurpose.deadline`, a filing calendar entry): its engine release is pinned then (`purposes._pinned`), it locks
-    when the filing is due or earlier when a CPUC system administrator locks it (`purposes.lock_purpose`, audited `run_purpose.locked`),
-    and a locked purpose's settings, name, kind and filing never change (migration 0012).
+    name its filing (`RunPurpose.deadline`, a filing calendar entry, migration 0012): its engine release is pinned then (`purposes._pinned`).
+    It never locks hard (a filing can be corrected and filed again): a change after the filing is due is a correction, explained, the
+    version marked `after_due` and audited `run_purpose.corrected`, shown as one on the purpose page (migration 0013).
   - New run in two modes (Jake, 2026-12-12): Basic asks for the run purpose, the job file and a name; Advanced shows every setting,
     filled in from the purpose (`NewRunForm.purposes_json`, `static/calculations/new_run.js`), and "This run will use" (`NewRunForm.uses`)
     names the purpose or "Custom (from ...)" and what changed. Without scripts the switch is a submit button that shows the page again,
     and a purpose chosen is applied to every setting still as the page showed it (`purpose_shown`). The mode is kept per person
     (`NewRunMode`, also saved by the page's script at `/calculations/new/mode/`). New run opens on the person's last purpose, else the
-    first claims purpose. Price what passes (under Advanced, the API and RunOptions) has the engine leave out the records with a format
-    problem, listed in its left_out_records file, and price the rest; a setting an older release lacks is refused before the run is
-    queued (`service.SETTING_SINCE`, `release_at_least`). Every run started on New run, from a draft or as a rerun, and through the job API is its starter's own (no
+    first claims purpose. The filing checks fit the purpose's kind (`forms.checks_for`: a claims or budget filing purpose its own
+    rules or none, Custom and an analysis purpose any); the page's script lists only those and the form refuses the rest. Price what
+    passes (under Advanced, the API and RunOptions) has the engine leave out the records with a format problem, listed in its
+    left_out_records file, and price the rest; a setting an older release lacks is refused before the run is queued
+    (`service.SETTING_SINCE`, `release_at_least`). Every run started on New run, from a draft or as a rerun, and through the job API is its starter's own (no
     "Run for"; the API's `personal` is accepted and ignored), and a new draft is its maker's own: an organization sees only what goes
     through the filing modules. Runs and drafts made for an organization before then keep their organization.
   - Run records (organization or own, settings, inputs by key and SHA-256, input hash, lane, job spec, progress, receipt). The job is a
