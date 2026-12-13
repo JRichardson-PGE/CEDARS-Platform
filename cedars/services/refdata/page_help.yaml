@@ -392,3 +392,66 @@ refdata/etrm_upload:
     - heading: Recent eTRM permutation packs
       title: Recent packs
       text: The last ten loaded, with their status.
+
+refdata/rates:
+  title: Retail rates
+  guide:
+    - Each utility (PG&E, SCE, SoCalGas and SDG&E) keeps one set of retail rates for each ACC. A set has versions; the engine prices
+      bill impacts on the version in force for the run's ACC on the day the run starts, and the run records which version it used.
+    - An ACC with no published version uses the engine's built-in rates, from the CET tables published with that ACC, and the run
+      warns that it did.
+    - SCE's electric rates price SoCalGas's electric bills and SoCalGas's gas rates price SCE's gas bills, so neither keeps the other fuel.
+  how:
+    - Select a cell to open that utility's set for that ACC, with its versions and, for its own people, its drafts.
+  see: reference-data
+  tour:
+    - target: "#grid-h"
+      title: Rate sets by ACC
+      text: One row per utility and one column per ACC, with the version in force, any later one and your own drafts.
+
+refdata/rate_set:
+  title: A utility's retail rates for one ACC
+  guide:
+    - Every version of one utility's rates for one ACC, newest first. A published version is never changed; a new one replaces it from
+      the day it is published or a later day it names. Runs already made keep the version they used.
+    - Drafts are shown only to the utility's own members, who may price their own analysis runs on one.
+  how:
+    - Upload a new version saves a draft (needs the manage permission); download the rates in force first to edit them.
+    - Publish puts the newest draft in force (needs the publish permission). Discard deletes a draft, with a reason.
+    - CPUC system administrators may withdraw the version in force, with a reason; the version before it comes back.
+  see: reference-data
+  tour:
+    - target: ".facts"
+      title: In force
+      text: The version runs on this ACC use today, and any later one already published.
+    - target: "#versions-h"
+      title: Versions
+      text: Each version with its status, tables, reason and a workbook to download.
+    - target: "#draft-h"
+      title: Draft
+      text: The newest draft's checks, with Publish for those who may publish it.
+      optional: true
+    - target: "#changes-h"
+      title: Differences
+      text: How each schedule's rates differ from the version before, on average over the years both have.
+      optional: true
+    - target: "#withdraw-h"
+      title: Withdraw
+      text: For CPUC system administrators.
+      optional: true
+
+refdata/rate_upload:
+  title: Upload retail rates
+  guide:
+    - Saves the file as a draft version of the utility's rates for this ACC. The file may be the workbook the set page gives (sheets
+      ElectricRates, GasRates, ElectricMapping, GasMapping), the CET's own rate CSVs in a zip, or one table. A table it leaves out is
+      kept from the version in force.
+    - The file is checked when it is read. A rate missing for a year in the middle, a mapped schedule with no rates, another utility's or
+      another ACC's rows, or rates for a fuel the utility does not keep stop it. A large move from the version in force is a warning only.
+  how:
+    - Choose the file, say what the version changes, optionally a later day it comes into force, then Save as a draft.
+  see: reference-data
+  tour:
+    - target: "#file-h"
+      title: The file
+      text: The rates file, the reason and the day it comes into force.

@@ -240,6 +240,10 @@ class NewRun(serializers.Serializer):
     price_what_passes = serializers.BooleanField(
         default=False, help_text="Leave out the records with a format problem (listed on the run) and price the rest"
     )
+    rates_draft = serializers.BooleanField(
+        default=False,
+        help_text="Price bills on your utility's newest draft retail rates (analysis runs only; other utilities' published rates)",
+    )
     compare_with = serializers.CharField(
         required=False, allow_blank=True, help_text="Another ACC by year: the job is priced on it too and compared (ReCET only)"
     )
@@ -417,6 +421,7 @@ def _request(data: dict, user, sent: set | None = None) -> service.RunRequest:
         supplied={n: data[n] for n in ("run_parameters", "profiles_8760", "profiles_gas") if data.get(n)},
         purpose_version=version,
         purpose_changes=tuple(changed),
+        rates_draft=bool(data.get("rates_draft")),
     )
 
 

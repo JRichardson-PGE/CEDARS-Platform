@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}
+{% block title %}Retail rates{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'core:reference' %}">Reference data</a></li></ol></nav>
+{% section_nav "reference" %}
+<div class="page-title"><h1>Retail rates</h1>{% page_help "refdata/rates" %}</div>
+<p>Each utility keeps one set of retail rates for each ACC: the rate schedules and the mapping from each measure's sector to a schedule.
+The engine prices bill impacts on the version in force for the run's ACC. The utility uploads and publishes its own versions; a run on an
+ACC with no published version uses the engine's built-in rates and says so.</p>
+<p>SCE does not sell gas and SoCalGas does not sell electricity, so, as for avoided costs, SCE's electric rates price SoCalGas's electric
+bills and SoCalGas's gas rates price SCE's gas bills. Neither set keeps the other fuel.</p>
+<h2 id="grid-h">Rate sets by ACC</h2>
+<div class="hscroll" tabindex="0" role="region" aria-labelledby="grid-h">
+<table class="list">
+  <caption class="sr-only">Each utility's retail rate version in force for each ACC, with any later version and drafts</caption>
+  <thead><tr><th scope="col">Utility</th>{% for y in years %}<th scope="col">{{ y }} ACC</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in rows %}<tr><th scope="row">{{ row.org.code }}</th>
+    {% for c in row.cells %}<td><a href="{% url 'refdata:rate_set' row.org.code c.acc %}" aria-label="{{ row.org.code }} rates for the {{ c.acc }} ACC">{% if c.now %}Version {{ c.now.number }} in force{% elif c.set %}None in force{% else %}No set yet{% endif %}</a>
+      {% if c.later %}<br><span class="muted">Version {{ c.later.number }} from {{ c.later.in_force_from|date_words }}</span>{% endif %}
+      {% for d in c.drafts %}<br><span class="status">Draft version {{ d.number }}</span>{% endfor %}</td>{% endfor %}
+  </tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p>People in a utility with <strong>{{ manage }}</strong> upload drafts; <strong>{{ publish }}</strong> publishes them. Organization
+administrators grant both on their members page. A draft is visible only to its utility's members, who may price their own analysis runs on it.</p>
+{% endblock %}

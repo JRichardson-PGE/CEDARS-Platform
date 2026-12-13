@@ -127,6 +127,7 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     </div>
     {{ form.statewide.as_field_group }}
     {{ form.price_what_passes.as_field_group }}
+    {% if "rates_draft" in form.fields %}{{ form.rates_draft.as_field_group }}{% endif %}
     </div>
     <div class="disclosure-row">
     <details>
