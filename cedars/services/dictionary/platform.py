@@ -443,6 +443,19 @@ SAME_AS: dict[str, list[str]] = {
     "refdata.EtrmPermutation.delivery_type": ["DeliveryType"],
     "refdata.EtrmPermutation.measure_detail_id": ["MeasDetailID"],
     "accounts.Organisation.code": ["PA"],
+    # the program administrator's code and the program year where a table keeps them under its own column names
+    **{f"{t}.pa": ["PA"] for t in ("budgets.FundShiftLine", "refdata.EtrmPermutation", "documents.ResponseRequest")},
+    "registry.GoalCountingRule.pa": ["CreditedPA"],
+    **{
+        f"{t}.year": ["PrgYear"]
+        for t in ("budgets.FundShiftLine", "claims.ClaimYear", "monthly.YearSetup", "registry.AllocationEntry", "registry.ReportingPeriod")
+    },
+    # the first day an eTRM measure version is in effect, which a claim files as StartDate
+    **{
+        f"{t}.start_date": ["StartDate"]
+        for t in ("impact_profiles.MeasurePackage", "impact_profiles.PackageVersion", "refdata.EtrmPermutation")
+    },
+    "monthly.ReportLine.comments": ["Comments"],
 }
 
 
