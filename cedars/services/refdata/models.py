@@ -305,3 +305,55 @@ class CostTestBuild(models.Model):
     @property
     def open_problems(self) -> int:
         return sum(len(v) for v in (self.problems or {}).values())
+
+
+class RateSet(models.Model):
+    """One utility's retail rates for one ACC (PG&E 2026 ACC ...): what the engine prices bill impacts and the RIM test on. The utility
+    keeps it as versions (RateSetVersion); runs use the published version in force and record which one."""
+
+    organization = models.ForeignKey("accounts.Organisation", on_delete=models.PROTECT, related_name="rate_sets")
+    acc_year = models.PositiveSmallIntegerField(help_text="The ACC these rates go with, e.g. 2026")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["organization__code", "-acc_year"]
+        constraints = [models.UniqueConstraint(fields=["organization", "acc_year"], name="refdata_one_rate_set")]
+
+    def __str__(self):
+        return f"{self.organization.code} retail rates, {self.acc_year} ACC"
+
+
+class RateSetVersion(models.Model):
+    """One version of a rate set: the four rate tables (electric and gas rates by schedule and year, and the target sector to schedule
+    mappings) for the set's utility and ACC. A draft is usable only in the utility's own analysis runs; a published version never changes
+    (a database trigger refuses it) and is withdrawn, never deleted."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        WITHDRAWN = "withdrawn", "Withdrawn"
+
+    rate_set = models.ForeignKey(RateSet, on_delete=models.PROTECT, related_name="versions")
+    number = models.PositiveIntegerField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    tables = models.JSONField(default=dict, help_text="{table: {columns: [...], rows: [[...], ...]}} for the four rate tables")
+    sha256 = models.CharField(max_length=64, help_text="SHA-256 of the tables, so a run that records it names its rates exactly")
+    summary = models.JSONField(default=dict, help_text="Schedules, years and rows of each table, for the pages")
+    checks = models.JSONField(default=list, help_text="The checks run on upload: [{result, name, found}]")
+    reason = models.CharField(max_length=500)
+    source_name = models.CharField(max_length=200, blank=True, help_text="The uploaded file's name")
+    in_force_from = models.DateField(null=True, blank=True, help_text="Runs from this day use it; blank: from publishing")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    published_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["rate_set", "-number"]
+        constraints = [models.UniqueConstraint(fields=["rate_set", "number"], name="refdata_one_rate_version_number")]
+
+    def __str__(self):
+        return f"{self.rate_set.organization.code} {self.rate_set.acc_year} ACC rates v{self.number}"

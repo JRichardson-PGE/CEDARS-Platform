@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}Upload {{ org.code }} retail rates, {{ acc }} ACC{% endblock %}
+{% block content %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="{% url 'core:reference' %}">Reference data</a></li><li><a href="{% url 'refdata:rates' %}">Retail rates</a></li><li><a href="{% url 'refdata:rate_set' org.code acc %}">{{ org.code }}, {{ acc }} ACC</a></li></ol></nav>
+{% section_nav "reference" %}
+<div class="page-title"><h1>Upload {{ org.code }} retail rates, {{ acc }} ACC</h1>{% page_help "refdata/rate_upload" %}</div>
+<p>The file becomes a draft version. It is checked when it is read; nothing is used by runs until someone with the publish permission
+publishes it. {% if now %}Tables the file leaves out are kept from version {{ now.number }}, in force today.{% else %}No version is in force yet, so the file needs every table {{ org.code }} keeps.{% endif %}
+{% if not_kept %}{{ org.code }} keeps no {% if not_kept.0 == "gas_rates" %}gas{% else %}electric{% endif %} rates: those bills use {{ not_kept.1 }}'s.{% endif %}</p>
+{% if checks %}
+<section class="card" aria-labelledby="checks-h">
+  <h2 id="checks-h">What the checks found</h2>
+  <ul class="checks">
+  {% for c in checks %}<li><span class="status {% if c.result == 'passed' %}ok{% elif c.result == 'warning' %}warn{% else %}bad{% endif %}">{% if c.result == 'passed' %}Passed{% elif c.result == 'warning' %}Warning{% else %}Stops{% endif %}</span> {{ c.name }}: {{ c.found }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+<section class="card" aria-labelledby="file-h">
+  <h2 id="file-h">The file</h2>
+  {% url 'refdata:rate_template' org.code acc as tpl %}{% url 'core:recet_doc' 'input-formats' as fmt %}{% before_upload template=tpl template_label="the rates in force as a workbook" fields=fmt fields_label="the rates file format" rules_note="every year present, every mapped schedule has rates; large changes are warnings" guide="reference-data" %}
+  <form method="post" enctype="multipart/form-data" class="stack form-narrow">{% csrf_token %}
+    {% for field in form %}{{ field.as_field_group }}{% endfor %}
+    <div class="actions"><button type="submit" class="primary">Save as a draft</button></div>
+  </form>
+</section>
+{% endblock %}

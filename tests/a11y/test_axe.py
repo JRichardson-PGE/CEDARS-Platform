@@ -434,6 +434,7 @@ def _scene(cpuc_admin, cpuc, pge, pge_admin, make_user):
         **corrections,
         **_releases(cpuc_admin),
         **_cost_test_builds(analyst, cpuc_admin),
+        **_retail_rates(cpuc_admin, pge, pge_admin),
         **_mandates(cpuc_admin, rules),
         **documents,
         **_publication_hold(pge),
@@ -1519,6 +1520,26 @@ tests:
   PAC: {label: Program Administrator Cost, pricing: primary, benefits: [ElecBen, NEBHealth], costs: [RebatesandIncentsPV],
         program_costs: {share: positive_benefits}, headline: true, definition: The administrator's costs.}
 """
+
+
+def _retail_rates(cpuc_admin, pge, pge_admin):
+    """PG&E's 2026 ACC rates: the engine's version 1 in force and a draft 10% higher, so the set page shows the draft's checks, Publish
+    and the differences; PG&E's administrator keeps and publishes the rates."""
+    import pandas as pd
+
+    from cedars.services.refdata import rates
+
+    service.grant(None, pge_admin, pge, perms.RATES_MANAGE, reason="keeps the rates")
+    service.grant(None, pge_admin, pge, perms.RATES_PUBLISH, reason="publishes the rates")
+    v1 = next(v for v in rates.load_engine_rates([2026]) if v.rate_set.organization_id == pge.pk)
+    sheets = pd.read_excel(io.BytesIO(rates.workbook(v1)), sheet_name=None)
+    sheets["ElectricRates"]["RateE"] *= 1.1
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf) as xw:
+        for name, df in sheets.items():
+            df.to_excel(xw, sheet_name=name, index=False)
+    rates.upload(pge_admin, pge, 2026, buf.getvalue(), "pge_2026.xlsx", reason="New tariffs")
+    return {}
 
 
 def _cost_test_builds(analyst, cpuc_admin):

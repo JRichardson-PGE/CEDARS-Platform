@@ -394,6 +394,7 @@ CEDARS_SESSION_MAX_HOURS = int(env("CEDARS_SESSION_MAX_HOURS", "12"))
 CEDARS_SESSION_IDLE_MINUTES = int(env("CEDARS_SESSION_IDLE_MINUTES", "60"))
 SESSION_COOKIE_AGE = CEDARS_SESSION_MAX_HOURS * 3600  # a signed-in session's cookie follows its idle and absolute limits (middleware)
 IMPACT_PROFILES_CUSTOM_MAX_MB = int(env("IMPACT_PROFILES_CUSTOM_MAX_MB", "20"))  # a PA's custom impact profile file
+RETAIL_RATES_MAX_MB = int(env("RETAIL_RATES_MAX_MB", "10"))  # a utility's retail rates file for one ACC
 CEDARS_COMMENT_MAX_CHARS = int(env("CEDARS_COMMENT_MAX_CHARS", "4000"))  # one comment on a filing version, or what happened in a test
 # Testing: testers step through the loaded test scripts on this site and record a result for each test (services/testing). On where
 # people test (the sandbox, staging and demo sites, and developers' machines); never in production, where its pages are not found.

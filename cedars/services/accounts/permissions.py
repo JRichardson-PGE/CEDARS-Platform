@@ -15,6 +15,9 @@ Module permissions are "<module>.<action>". Seven more are special:
                 (Organisation.manages_backlog: the developer's organization; Jake 2026-11-14)
   work.approve  the CPUC's approval of work items (CPUC organization only): confirms a decline or a public item a backlog manager
                 proposed; a person holding both does each in one step
+  rates.manage  uploads and checks the utility's retail rate sets, as drafts; only in the four utilities that sell energy (PGE, SCE,
+                SCG, SDGE; Jake 2026-12-12)
+  rates.publish publishes the utility's draft rate versions, which runs then use; the same four organizations
   pii.steward   a data steward (CPUC organization only): approves PII grants, confirms rule changes; never the last one revoked
 """
 
@@ -45,6 +48,10 @@ ALLOCATION = "allocation.manage"
 SUPPORT = "support.answer"
 WORK_MANAGE = "work.manage"
 WORK_APPROVE = "work.approve"
+RATES_MANAGE = "rates.manage"
+RATES_PUBLISH = "rates.publish"
+# the organizations whose members may hold the retail rate permissions: the utilities that sell energy (by code)
+RATE_UTILITIES = ("PGE", "SCE", "SCG", "SDGE")
 
 SPECIAL = {
     ORG_ADMIN: "Organization administrator",
@@ -55,6 +62,8 @@ SPECIAL = {
     SUPPORT: "Support: answer requests",
     WORK_MANAGE: "Work items: manage the backlog",
     WORK_APPROVE: "Work items: approve",
+    RATES_MANAGE: "Retail rates: manage",
+    RATES_PUBLISH: "Retail rates: publish",
 }
 
 CPUC_ONLY = frozenset({SYSTEM_ADMIN, STEWARD, SUPPORT, WORK_APPROVE})
@@ -113,6 +122,8 @@ _SPECIAL_WORDS = {
     SUPPORT: "Read and answer the questions, problems, ideas and comments people send from a page's Feedback link.",
     WORK_MANAGE: "Write up work items, accept them into the backlog, order it, and propose declining one or making one public.",
     WORK_APPROVE: "Approve what a backlog manager proposes: declining a work item, or making one public.",
+    RATES_MANAGE: "Upload the utility's retail rates for an ACC and check them, as a draft its own analysis runs can use.",
+    RATES_PUBLISH: "Publish the utility's draft retail rates, so every run on that ACC prices bills on them.",
 }
 
 

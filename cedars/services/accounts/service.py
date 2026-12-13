@@ -694,6 +694,8 @@ def can_grant(actor: User | None, user: User, organisation: Organisation, permis
         return False, f"{perms.label(permission)} exists only in the CPUC organization."
     if permission == perms.ALLOCATION and not organisation.manages_allocation:
         return False, f"{organisation.code} does not manage statewide allocations; the CPUC marks the organizations that do."
+    if permission in (perms.RATES_MANAGE, perms.RATES_PUBLISH) and organisation.code not in perms.RATE_UTILITIES:
+        return False, f"Only the utilities that sell energy ({', '.join(perms.RATE_UTILITIES)}) keep retail rates."
     if permission == perms.WORK_MANAGE and not manages_backlog(organisation):
         return False, f"{organisation.code} does not manage the backlog of work items; the CPUC marks the organization that does."
     if permission == perms.PII and AccessPolicy.current().pii_requires_federated and not organisation.federated:
