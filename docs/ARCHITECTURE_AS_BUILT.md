@@ -3284,7 +3284,8 @@ summarize. A pull request that builds part of a service or module updates its su
     names the purpose or "Custom (from ...)" and what changed. Without scripts the switch is a submit button that shows the page again,
     and a purpose chosen is applied to every setting still as the page showed it (`purpose_shown`). The mode is kept per person
     (`NewRunMode`, also saved by the page's script at `/calculations/new/mode/`). New run opens on the person's last purpose, else the
-    first claims purpose. Every run started on New run, from a draft or as a rerun, and through the job API is its starter's own (no
+    first claims purpose. The filing checks fit the purpose's kind (`forms.checks_for`: a claims or budget filing purpose its own
+    rules or none, Custom and an analysis purpose any); the page's script lists only those and the form refuses the rest. Every run started on New run, from a draft or as a rerun, and through the job API is its starter's own (no
     "Run for"; the API's `personal` is accepted and ignored), and a new draft is its maker's own: an organization sees only what goes
     through the filing modules. Runs and drafts made for an organization before then keep their organization.
   - Run records (organization or own, settings, inputs by key and SHA-256, input hash, lane, job spec, progress, receipt). The job is a

@@ -110,6 +110,13 @@ def _text(v) -> str:
         return str(v)
 
 
+def checks_for(kind: str) -> list[str]:
+    """The filing checks a run of a purpose of this kind may take: its own kind's or none; an analysis purpose (and Custom) any."""
+    if kind == RunPurpose.Kind.ANALYSIS:
+        return list(service.FILING_CHECKS)
+    return ["", kind]
+
+
 class NewRunForm(forms.Form):
     """New run: the run purpose, the job file and, under Advanced, every setting. A purpose fills in the settings it sets; a setting the
     person changes wins and makes the run Custom. Every run started here is its starter's own (Jake, 2026-12-12): an organization sees
@@ -186,7 +193,13 @@ class NewRunForm(forms.Form):
         empty_label="None",
         help_text="A set you built (or one shared with your organization) on Cost-test sets, for an analysis run only, sent as its file",
     )
-    filing_validation = forms.ChoiceField(label="CEDARS filing checks", required=False, choices=list(service.FILING_CHECKS.items()))
+    filing_validation = forms.ChoiceField(
+        label="CEDARS filing checks",
+        required=False,
+        choices=list(service.FILING_CHECKS.items()),
+        help_text="The CEDARS rules the records are checked against; a finding never stops the run. A claims purpose offers the claims "
+        "rules or none, a budget filing purpose the budget filing rules or none, Custom every one",
+    )
     filing_year = forms.IntegerField(label="Filing year (optional)", required=False, min_value=2000, max_value=2100)
     include_societal = forms.BooleanField(label="Societal cost test (SCB and SCH)", required=False, initial=True)
     components = forms.BooleanField(
@@ -279,7 +292,13 @@ class NewRunForm(forms.Form):
         the settings changed."""
         return {
             "purposes": {
-                k: {"name": p.name, "version": p.current.number, "kind": p.kind, "values": self.purpose_values(k)}
+                k: {
+                    "name": p.name,
+                    "version": p.current.number,
+                    "kind": p.kind,
+                    "values": self.purpose_values(k),
+                    "checks": checks_for(p.kind),
+                }
                 for k, p in self.purposes.items()
             },
             "fields": list(PURPOSE_FORM_FIELDS),
@@ -458,6 +477,14 @@ class NewRunForm(forms.Form):
             self.add_error("job", str(e))
             options = {}
         self._apply_purpose(data, options)
+        p = self.purposes.get(data.get("purpose") or CUSTOM)
+        checks = data.get("filing_validation") or ""
+        if p is not None and checks not in checks_for(p.kind):
+            self.add_error(
+                "filing_validation",
+                f"{p.name} is checked against {service.FILING_CHECKS[p.kind].lower()} or none. Choose Custom as the run purpose to "
+                f"check the records against {service.FILING_CHECKS[checks].lower()}.",
+            )
         engine = data.get("engine", "")
         release, _, calc = engine.partition("|")
         data["release"] = self.releases.get(release)
