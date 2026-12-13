@@ -21,13 +21,14 @@ CLAIMS_2026 = "2026-claims"
 EVALUATOR = "evaluator-2026"
 
 
-def add(admin, short="test-analysis", kind="analysis", **settings):
+def add(admin, short="test-analysis", kind="analysis", deadline=None, **settings):
     return purposes.add_purpose(
         admin,
         key=short,
         name=short.replace("-", " ").title(),
         kind=kind,
         settings={"acc_version": "2024", **settings},
+        deadline=deadline,
         reason="for the test",
     )
 
@@ -178,3 +179,53 @@ def test_the_pages(cpuc_admin, analyst, release):  # noqa: F811
         },
     )
     assert r.status_code == 302 and RunPurpose.objects.get(key=EVALUATOR).current.settings["acc_version"] == "2026"
+
+
+def _deadline(admin, due):
+    from cedars.services.registry.models import FilingCycle
+    from cedars.services.submissions import service as submissions
+
+    cycle = FilingCycle.objects.create(first_year=2028, last_year=2031)
+    return submissions.add_deadline(admin, module="budgets", kind="TUAL", cycle=cycle, due_at=due)
+
+
+def test_a_purpose_for_a_filing_pins_its_release_and_locks_when_the_filing_is_due(cpuc_admin, release):  # noqa: F811
+    """Jake, 2026-12-12: a purpose names its filing; it locks on the filing's due date (or earlier, by a CPUC system administrator)
+    and its settings never change after that, so a run that uses it again is priced as the filing was."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    due = _deadline(cpuc_admin, timezone.now() + timedelta(days=30))
+    p = add(cpuc_admin, short="tual-2028", kind="budget_filing", deadline=due, **NO_SW)
+    assert p.current.settings["release"] == "0.1.78" and not p.locked  # the default release, pinned
+    assert "Locks when its filing" in purposes.lock_words(p)
+    purposes.change_purpose(cpuc_admin, p, settings={"acc_version": "2026", **NO_SW}, reason="before the lock")
+    due.due_at = timezone.now() - timedelta(minutes=1)
+    due.save()
+    p.refresh_from_db()
+    assert p.locked and "Locked since" in purposes.lock_words(p)
+    with pytest.raises(AccessDenied, match="locked to its filing"):
+        purposes.change_purpose(cpuc_admin, p, settings={"acc_version": "2024", **NO_SW}, reason="too late")
+    with pytest.raises(AccessDenied, match="locked to its filing"):
+        purposes.change_purpose(cpuc_admin, p, settings=purposes.full(p.current.settings), reason="rename", name="Other")
+    assert purposes.change_purpose(cpuc_admin, p, settings=purposes.full(p.current.settings), reason="tidy", position=5) is None
+
+
+def test_a_system_administrator_locks_a_purpose_early(cpuc_admin, analyst, release):  # noqa: F811
+    p = add(cpuc_admin, short="early", **NO_SW)
+    assert p.current.settings["release"] == ""
+    with pytest.raises(AccessDenied):
+        purposes.lock_purpose(analyst, p, reason="no")
+    c = Client()
+    sign_in(c, cpuc_admin)
+    assert "Lock it now" in c.get(f"/calculations/purposes/{p.key}/").content.decode()
+    r = c.post(f"/calculations/purposes/{p.key}/lock/", {"reason": "the advice letter is filed"})
+    assert r.status_code == 302
+    p.refresh_from_db()
+    assert p.locked and p.locked_by == cpuc_admin and p.current.number == 2 and p.current.settings["release"] == "0.1.78"
+    page = page_only(c.get(f"/calculations/purposes/{p.key}/").content.decode())
+    assert "Locked since" in page and "the advice letter is filed" in page and "Lock it now" not in page
+    assert AuditEvent.objects.filter(action="run_purpose.locked").count() == 1
+    with pytest.raises(AccessDenied, match="already locked"):
+        purposes.lock_purpose(cpuc_admin, p, reason="again")

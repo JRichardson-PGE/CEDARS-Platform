@@ -7,12 +7,13 @@ from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from cedars.core.templatetags.ui import date_words
 from cedars.services.accounts.service import AccessDenied
 
 from . import purposes, service
-from .forms import RunPurposeForm, purpose_initial
+from .forms import LockPurposeForm, RunPurposeForm, purpose_initial
 from .models import Run, RunPurpose
 
 
@@ -68,8 +69,30 @@ def purpose(request, key):
             "versions": versions,
             "status": _status(p, timezone.localdate()),
             "manager": purposes.can_manage(request.user),
+            "lock": purposes.lock_words(p),
+            "lock_form": LockPurposeForm() if purposes.can_manage(request.user) and not p.locked else None,
         },
     )
+
+
+@login_required
+@require_POST
+def purpose_lock(request, key):
+    """Lock a purpose before its filing is due (CPUC system administrators)."""
+    if not purposes.can_manage(request.user):
+        raise Http404
+    p = get_object_or_404(RunPurpose, key=key)
+    form = LockPurposeForm(request.POST)
+    if form.is_valid():
+        try:
+            purposes.lock_purpose(request.user, p, reason=form.cleaned_data["reason"])
+        except AccessDenied as e:
+            messages.error(request, str(e))
+        else:
+            messages.success(request, f"{p.name} is locked: its settings never change again.")
+    else:
+        messages.error(request, "Say why the purpose is locked now.")
+    return redirect("calculations:purpose", key=p.key)
 
 
 @login_required
