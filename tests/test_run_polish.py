@@ -53,7 +53,6 @@ def test_an_analysis_run_may_bring_its_own_cost_test_set_file(tmp_path, analyst,
     [
         ({"calculation": "cet-25.1"}, "CET replica"),
         ({"settings": {"filing_validation": "claims"}}, "analysis runs only"),
-        ({"settings": {"acc_purpose": "claims"}}, "analysis runs only"),
         ({"settings": {"cost_test_set": "EE-2026"}}, "not both"),
     ],
 )

@@ -168,8 +168,6 @@
       costSelect.value = "job";
       var checks = el("filing_validation");
       if (checks) checks.value = "";
-      var priced = el("acc_purpose");
-      if (priced) priced.value = "";
     }
     costWords();
     var r = refresh();

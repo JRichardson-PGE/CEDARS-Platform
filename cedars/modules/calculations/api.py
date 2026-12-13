@@ -6,10 +6,10 @@ checks New run, so a run started here is the same record, job spec and audit tra
 from dataclasses import replace
 from pathlib import PurePosixPath
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponseRedirect
-from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -20,7 +20,7 @@ from cedars.core import api, storage, uploads
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.registry.models import AllocationVersion
 
-from . import forms, jobspec, output_templates, purposes, service
+from . import jobspec, output_templates, purposes, service
 from .models import EngineRelease, Run
 from .views import status_view
 
@@ -157,6 +157,31 @@ RunDetail = inline_serializer(
 )
 
 
+@extend_schema_field(OpenApiTypes.STR)
+class ProfileChoice(serializers.Field):
+    """A combined profile's setting: one of `kinds`, or true for the first of them; false, none or blank for no profile (""). Older
+    calls sent the 8,760 profile as true or false."""
+
+    def __init__(self, kinds, **kwargs):
+        self.kinds = tuple(kinds)
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("default", "")
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        word = str(data).strip().lower()
+        if word in ("", "false", "0", "no", "off", "none"):
+            return ""
+        if word in ("true", "1", "yes", "on"):
+            return self.kinds[0]
+        if word in self.kinds:
+            return word
+        raise ValidationError(f"Write {', '.join(self.kinds)}, true or false.")
+
+    def to_representation(self, value):
+        return value
+
+
 class NewRun(serializers.Serializer):
     """What New run takes, as form fields. Settings left out take New run's defaults."""
 
@@ -184,7 +209,11 @@ class NewRun(serializers.Serializer):
     )
     acc_version = serializers.CharField(required=False, help_text="The ACC by year, e.g. 2024; required unless run_purpose sets it")
     output_format = serializers.ChoiceField(choices=list(service.OUTPUT_FORMATS), default="csv.zip")
-    acc_purpose = serializers.CharField(required=False, allow_blank=True)
+    acc_purpose = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Not used: every record whose own ACCVersion is not the run's ACC is flagged (kept for older calls; to be removed)",
+    )
     allocate_statewide = serializers.BooleanField(default=False)
     allocation_version = serializers.IntegerField(required=False, help_text="A confirmed allocation version's id")
     cost_test_set = serializers.CharField(
@@ -195,8 +224,8 @@ class NewRun(serializers.Serializer):
     )
     cost_tests_file = serializers.FileField(
         required=False,
-        help_text="An analysis run's own cost-test set file (.yaml, ReCET's format; not with cost_test_set, filing checks or "
-        "acc_purpose); recorded with its SHA-256",
+        help_text="An analysis run's own cost-test set file (.yaml, ReCET's format; not with cost_test_set or filing "
+        "checks); recorded with its SHA-256",
         validators=[uploads.check_size],
     )
     filing_validation = serializers.ChoiceField(choices=list(service.FILING_CHECKS), required=False, allow_blank=True)
@@ -220,13 +249,24 @@ class NewRun(serializers.Serializer):
     market_effects = serializers.ChoiceField(choices=[0, 0.05], required=False, help_text="CET's market effects: 0 or 0.05")
     components = serializers.BooleanField(default=False, help_text="Price each ACC component separately (ReCET only)")
     apply_exclude_from_ce = serializers.BooleanField(
-        default=False, help_text="Leave Exclude_From_CE programs out of the portfolio summary (still priced)"
+        default=False,
+        help_text="Not used: the portfolio summary always has a row without the Exclude_From_CE programs and one of them alone "
+        "(kept for older calls; to be removed)",
     )
-    portfolio_8760 = serializers.BooleanField(default=False, help_text="The combined 8,760 electric load profile (ReCET only)")
+    portfolio_8760 = ProfileChoice(
+        ("kwh", "costs"),
+        help_text="The combined 8,760 electric profile (ReCET only): kwh (net and gross kWh) or costs (with undiscounted TRC "
+        "benefits and supply costs), by year, hour and PA; true is kwh, false or none no profile",
+    )
+    portfolio_gas_monthly = ProfileChoice(
+        ("therms", "costs"),
+        help_text="The combined monthly gas profile (ReCET only): therms, or costs (with undiscounted TRC benefits and supply "
+        "costs), by year, month and PA; true is therms, false or none no profile",
+    )
     profile_years = serializers.ListField(
         child=serializers.IntegerField(min_value=2000, max_value=2100),
         required=False,
-        help_text="Years of the combined 8,760 profile; the First Year when left out",
+        help_text="Not used: the combined profiles cover every year (kept for older calls; to be removed)",
     )
     cet_outputs = serializers.FileField(
         required=False, help_text="A parallel run: the outputs CSV of the same job run in CET, compared measure by measure (ReCET only)"
@@ -303,7 +343,6 @@ PURPOSE_FIELDS = (
     "acc_version",
     "market_effects",
     "base_year",
-    "acc_purpose",
     "filing_validation",
     "filing_year",
     "allocate_statewide",
@@ -345,7 +384,6 @@ def _request(data: dict, user, sent: set | None = None) -> service.RunRequest:
         raise AccessDenied("Name the ACC (acc_version), or a run purpose (run_purpose) that sets it.")
     pick = purpose.get if version is not None else (lambda k, d=None: d)
     settings = {
-        "acc_purpose": pick("acc_purpose", data.get("acc_purpose")) or None,
         "allocate_statewide": pick("allocate_statewide", data.get("allocate_statewide")) or None,
         "filing_validation": pick("filing_validation", data.get("filing_validation")) or None,
         "filing_year": pick("filing_year", data.get("filing_year")),
@@ -357,9 +395,8 @@ def _request(data: dict, user, sent: set | None = None) -> service.RunRequest:
         "base_year": pick("base_year", data.get("base_year")),
         "market_effects": pick("market_effects", data.get("market_effects")) or None,
         "components": data.get("components") or None,
-        "apply_exclude_from_ce": data.get("apply_exclude_from_ce") or None,
         "portfolio_8760": data.get("portfolio_8760") or None,
-        "profile_years": sorted(set(data.get("profile_years") or [])) or None,
+        "portfolio_gas_monthly": data.get("portfolio_gas_monthly") or None,
         "cost_test_set": (data.get("cost_test_set") or "").strip() or None,
         **_template_settings(data, user),
     }
@@ -471,15 +508,9 @@ def _with_options(request) -> tuple[dict, set, list]:
         options = service.job_options(request.data.get("job"))
     except AccessDenied as e:
         raise ValidationError({"job": [str(e)]}) from None
-    used = [k for k in options if k not in raw]
+    used = [k for k in options if k not in raw and k not in service.IGNORED_OPTIONS]
     for k in used:
-        if k == "profile_years":
-            try:
-                raw[k] = forms.parse_years(options[k])
-            except DjangoValidationError as e:
-                raise ValidationError({"profile_years": [f"RunOptions: {' '.join(e.messages)}"]}) from None
-        else:
-            raw[k] = options[k]
+        raw[k] = options[k]
     return raw, set(request.data) | set(used), used
 
 

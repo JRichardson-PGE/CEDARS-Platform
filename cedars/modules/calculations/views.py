@@ -91,6 +91,9 @@ def status_view(run: Run) -> dict:
     return out
 
 
+PROFILE_WORDS = {"kwh": "kWh", "therms": "Therms", "costs": "With avoided costs (undiscounted)"}
+
+
 def settings_view(settings: dict) -> list[tuple[str, object]]:
     """The run's settings as (label, value); an output template as its name and column count, not the whole list."""
     out = []
@@ -101,8 +104,8 @@ def settings_view(settings: dict) -> list[tuple[str, object]]:
             v = f"{settings.get('output_template_name') or 'unnamed'} ({len(v)} columns)"
         elif k == "filing_validation":  # the choice's words, not its code (UAT 2, U10)
             v = service.FILING_CHECKS.get(v, v)
-        elif k == "acc_purpose":
-            v = dict(service.acc_purposes()).get(v, v)
+        elif k in ("portfolio_8760", "portfolio_gas_monthly"):  # an older run's 8,760 profile was True: kWh
+            v = PROFILE_WORDS.get("kwh" if v is True else str(v), v)
         elif k == "market_effects":
             v = f"{float(v):.0%}"
         elif k == "compare_with":
@@ -123,8 +126,6 @@ def settings_line(run: Run) -> str:
         parts.append("SCT off")
     if st.get("emissions") is False:
         parts.append("emissions off")
-    if st.get("acc_purpose"):
-        parts.append(f"priced for {dict(forms.ACC_PURPOSES).get(st['acc_purpose'], st['acc_purpose']).lower()}")
     if st.get("filing_validation"):
         parts.append(service.FILING_CHECKS.get(st["filing_validation"], st["filing_validation"]))
     if st.get("allocate_statewide"):
@@ -249,7 +250,7 @@ def new_run(request):
         _save_mode(request.user, mode)
         posted = {k: (request.POST.getlist(k) if len(request.POST.getlist(k)) > 1 else request.POST.get(k)) for k in request.POST}
         initial |= {k: v for k, v in posted.items() if k not in ("csrfmiddlewaretoken", "switch", "mode")}
-        for box in forms.CHECKBOXES + ("components", "apply_exclude_from_ce", "portfolio_8760", "price_what_passes"):
+        for box in forms.CHECKBOXES + ("components", "price_what_passes"):
             initial[box] = box in request.POST
     bound = request.method == "POST" and not switch
     form = forms.NewRunForm(
@@ -815,6 +816,11 @@ def results(request, pk):
     except results_mod.NoResults as e:
         return render(request, "calculations/results.html", {**ctx, "note": str(e)})
     rv = results_mod.engine()
+    excluded = results_mod.excluded_programs(run)
+    can_leave_out = results_mod.has_excluded(res, excluded)
+    leave_out = can_leave_out and request.GET.get("without_excluded") == "1"
+    if leave_out:
+        res = results_mod.without_excluded(res, excluded)
     cat = res.catalog()
     level, keys, years, sort, desc = _table_params(request, rv, cat, rv.LEVELS)
     pas = res.pas()
@@ -838,7 +844,7 @@ def results(request, pk):
             results_mod.with_measure_rows(run, res)
         table = res.table(level, pa, keys, years)
     text = request.GET.get("q", "")
-    state = {"acc": acc, "level": level, "pa": pa, "years": years, "columns": ",".join(keys)}
+    state = {"acc": acc, "level": level, "pa": pa, "years": years, "columns": ",".join(keys), "without_excluded": "1" if leave_out else ""}
     labels = {k: rv.display_label(c) for k, c in cat.items()}
     head = []
     if table is not None:
@@ -870,11 +876,18 @@ def results(request, pk):
             ],
             "pa": pa,
             "pas": pas,
+            "can_leave_out": can_leave_out,
+            "leave_out": leave_out,
             "all_pas": rv.ALL_PAS,
             "all_years": all_years,
             "years": years,
             "keys": keys,
-            "picker": _picker(request, cat, keys, {"acc": acc, "level": level, "pa": pa, "years": years}),
+            "picker": _picker(
+                request,
+                cat,
+                keys,
+                {"acc": acc, "level": level, "pa": pa, "years": years, "without_excluded": "1" if leave_out else ""},
+            ),
             "default_keys": [k for k in rv.DEFAULT_VIEW if k in cat],
             "tiles": results_mod.tiles(res, pa, years),
             "chart": results_mod.sector_bars(res, pa, years),
@@ -994,6 +1007,9 @@ def results_csv(request, pk):
     except results_mod.NoResults:
         raise Http404 from None
     rv = results_mod.engine()
+    leave_out = request.GET.get("without_excluded") == "1"
+    if leave_out:
+        res = results_mod.without_excluded(res, results_mod.excluded_programs(run))
     cat = res.catalog()
     level, keys, years, _sort, _desc = _table_params(request, rv, cat, rv.LEVELS)
     pa = request.GET.get("pa") if request.GET.get("pa") in res.pas() else rv.ALL_PAS

@@ -1,5 +1,3 @@
-import re
-
 from django import forms
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -13,28 +11,18 @@ from cedars.services.submissions.models import Deadline
 from . import output_templates, service
 from .models import EngineRelease, OutputTemplate, RunPurpose
 
-ACC_PURPOSES = [
-    ("", "Any filing"),
-    ("claims", "Claims"),
+# The combined portfolio profiles (ReCET 0.1.115, Jake 2026-12-13): "" is none; the engine's setting values otherwise
+PROFILE_8760_CHOICES = [
+    ("", "Do Not Create Portfolio 8,760 Electric Impact Profile"),
+    ("kwh", "Create Portfolio 8,760 Electric Impact Profile for kWh for All years"),
+    ("costs", "Create Portfolio 8,760 Electric Impact Profile for kWh and Avoided Costs for All years"),
+]
+PROFILE_GAS_CHOICES = [
+    ("", "Do Not Create Portfolio Monthly Gas Impact Profile"),
+    ("therms", "Create Portfolio Monthly Gas Impact Profile for Therms for All years"),
+    ("costs", "Create Portfolio Monthly Gas Impact Profile for Therms and Avoided Costs for All years"),
 ]
 MARKET_EFFECTS = [("0", "0%"), ("0.05", "5% (benefits and costs)")]
-
-
-def parse_years(text: str) -> list[int]:
-    """'2028, 2029', '2028 2029' or a range '2028-2035' (mixed too: '2028-2030, 2035') as a sorted list of years; raises
-    ValidationError on anything else."""
-    out = []
-    text = re.sub(r"\s*[-\u2013\u2014]\s*", "-", text or "")  # "2028 - 2035" and en / em dashes are ranges too
-    for part in text.replace(",", " ").split():
-        first, dash, last = part.partition("-")
-        ends = [first, last] if dash else [first]
-        if not all(e.isdigit() and 2000 <= int(e) <= 2100 for e in ends):
-            raise forms.ValidationError(f"Write the years as four-digit numbers or a range, e.g. 2028, 2029 or 2028-2035 (got {part!r}).")
-        lo, hi = int(ends[0]), int(ends[-1])
-        if hi < lo:
-            raise forms.ValidationError(f"A range runs from the earlier year to the later one, e.g. 2028-2035 (got {part!r}).")
-        out.extend(range(lo, hi + 1))
-    return sorted(set(out))
 
 
 # ReCET's optional input files a rerun may use again (jobfiles.OPTIONAL). New run takes every optional file in the job zip or workbook
@@ -48,7 +36,6 @@ PURPOSE_FORM_FIELDS = (
     "acc_version",
     "market_effects",
     "base_year",
-    "acc_purpose",
     "filing_validation",
     "filing_year",
     "cost_test",
@@ -97,7 +84,6 @@ def purpose_form_values(version, default_release) -> dict:
         "acc_version": str(st["acc_version"]),
         "market_effects": "0.05" if st["market_effects"] else "0",
         "base_year": "",
-        "acc_purpose": st["acc_purpose"] or "",
         "filing_validation": st["filing_validation"] or "",
         "filing_year": str(st["filing_year"] or ""),
         "cost_test": cost_test_value(st["cost_test_set"]),
@@ -198,12 +184,6 @@ class NewRunForm(forms.Form):
         "established at a default 5% in CPUC decision D.12-11-015. D.19-08-034 further clarified the exclusion of market effects "
         "from forecasts.",
     )
-    acc_purpose = forms.ChoiceField(
-        label="Priced for",
-        required=False,
-        choices=ACC_PURPOSES,
-        help_text="Records on an ACC that does not apply to their program year are flagged, not stopped",
-    )
     statewide = forms.ChoiceField(
         label="Statewide program allocation",
         required=False,
@@ -236,21 +216,22 @@ class NewRunForm(forms.Form):
         help_text="Leave out the records with a format problem (a value of the wrong kind, a repeated CEInputID) and price the rest, "
         "instead of stopping the run. Each record left out is listed, with its problem, in a file on the run's page",
     )
-    apply_exclude_from_ce = forms.BooleanField(
-        label="Leave Exclude_From_CE programs out of the portfolio summary",
+    portfolio_8760 = forms.ChoiceField(
+        label="Combined 8,760 electric profile",
         required=False,
-        help_text="They are still priced and in the measure-level file",
+        choices=PROFILE_8760_CHOICES,
+        help_text="One row per year, hour of the year and PA, over every year the measures deliver savings: net and gross kWh, and "
+        "with avoided costs net and gross electric benefits and supply costs (TRC; one column per ACC component when components are "
+        "priced). The dollars are undiscounted, so the avoided costs can be checked before discounting. Always a CSV file, with its "
+        "peak hours. Adds time to the run (ReCET's own calculation)",
     )
-    portfolio_8760 = forms.BooleanField(
-        label="Combined 8,760 electric load profile",
+    portfolio_gas_monthly = forms.ChoiceField(
+        label="Combined monthly gas profile",
         required=False,
-        help_text="The portfolio's hourly net kWh by PA and climate zone, with its peak hours (ReCET's own calculation)",
-    )
-    profile_years = forms.CharField(
-        label="Years of the combined profile (optional)",
-        required=False,
-        max_length=60,
-        help_text="e.g. 2028-2035, or 2028, 2029; blank is every year the measures cover",
+        choices=PROFILE_GAS_CHOICES,
+        help_text="One row per year, month and PA, over every year the measures deliver savings: net and gross therms, and with "
+        "avoided costs net and gross gas benefits and supply costs (TRC; one column per ACC component when components are priced). "
+        "The dollars are undiscounted. Written in the run's output format. Adds time to the run (ReCET's own calculation)",
     )
     output_format = forms.ChoiceField(
         label="Output files",
@@ -324,7 +305,6 @@ class NewRunForm(forms.Form):
         self.fields["acc_version"].choices = [(a, f"{a} ACC") for a in sorted(accs, reverse=True)]
         recet_accs = sorted({a for r in releases for a in service.accs_for(r, service.RECET)}, reverse=True)
         self.fields["compare_with"].choices = [("", "No comparison")] + [(a, f"{a} ACC") for a in recet_accs]
-        self.fields["acc_purpose"].choices = service.acc_purposes()
         self.releases = {r.release: r for r in releases}
         self.default_release = next((r for r in releases if r.default), releases[0] if releases else None)
         self.purposes = {p.key: p for p in runnable(self.purposes.values(), releases)}
@@ -476,7 +456,6 @@ class NewRunForm(forms.Form):
         if self.job_cost_tests and (data.get("cost_test") or "") in ("", JOB_SET):
             data["cost_test"] = JOB_SET  # a set in the job prices the run (Jake, 2026-12-13): an analysis run, so no filing checks
             data["filing_validation"] = ""
-            data["acc_purpose"] = ""
         if p is None:
             return
         self.purpose_version = p.current
@@ -494,11 +473,11 @@ class NewRunForm(forms.Form):
     # RunOptions' settings (service.RUN_OPTIONS, the job API's names) by the field each sets here; release and calculation set the
     # engine together. On New run the purpose chosen on the page is the run's: RunOptions' run_purpose is for the API.
     OPTION_FIELD = {
-        **{o: o for o in service.RUN_OPTIONS if o not in ("run_purpose", "release", "calculation", "include_societal", "emissions")},
+        **{o: o for o in service.RUN_OPTIONS if o not in ("run_purpose", "release", "calculation", *service.IGNORED_OPTIONS)},
         "cost_test_set": "cost_test",
         "allocate_statewide": "statewide",
         "allocation_version": "statewide",
-    }  # include_societal and emissions are always on (Jake, 2026-12-13): RunOptions' values for them are left alone
+    }  # RunOptions' retired settings (service.IGNORED_OPTIONS: always on, or no longer offered) are left alone
     YES = {"1", "true", "yes", "y", "on"}
     NO = {"0", "false", "no", "n", "off", ""}
 
@@ -558,8 +537,13 @@ class NewRunForm(forms.Form):
             if pack is None and raw:
                 raise forms.ValidationError("no such cost-test set.")
             return cost_test_value(pack)
-        if f == "profile_years":
-            return raw
+        if f in ("portfolio_8760", "portfolio_gas_monthly"):  # yes = the first kind; a kind by its name
+            word = raw.strip().lower()
+            if word in self.NO or word == "none":
+                return ""
+            if word in self.YES:
+                return field.choices[1][0]
+            return field.clean(word)
         return field.clean(raw)
 
     def _advanced(self):
@@ -599,15 +583,9 @@ class NewRunForm(forms.Form):
         data["organisation"] = None  # every run started here is its starter's own (Jake, 2026-12-12)
         if data.get("compare_with") and data.get("compare_with") == data.get("acc_version"):
             self.add_error("compare_with", "Choose an ACC other than the run's own, or no comparison.")
-        try:
-            data["profile_years"] = parse_years(data.get("profile_years", ""))
-        except forms.ValidationError as e:
-            self.add_error("profile_years", e)
         build = data.get("cost_test_build")
         if build is not None and build.open_problems:
             self.add_error("cost_test", f"{build} has {build.open_problems} problem(s); fix them on its Review step first.")
-        if data.get("profile_years") and not data.get("portfolio_8760"):
-            self.add_error("profile_years", "Tick Combined 8,760 electric load profile to choose its years.")
         return data
 
     job_cost_tests = ""  # the job zip's own CostTests.yaml, when it has one (read in clean)
@@ -634,7 +612,6 @@ class NewRunForm(forms.Form):
     def run_request(self) -> service.RunRequest:
         d = self.cleaned_data
         st = {
-            "acc_purpose": d.get("acc_purpose") or None,
             "allocate_statewide": d.get("allocate_statewide") or None,
             "filing_validation": d.get("filing_validation") or None,
             "filing_year": d.get("filing_year"),
@@ -644,9 +621,8 @@ class NewRunForm(forms.Form):
             "base_year": d.get("base_year"),
             "market_effects": d.get("market_effects") or None,  # 0% is the engine's default: not sent
             "components": d.get("components") or None,
-            "apply_exclude_from_ce": d.get("apply_exclude_from_ce") or None,
             "portfolio_8760": d.get("portfolio_8760") or None,
-            "profile_years": d.get("profile_years") or None,
+            "portfolio_gas_monthly": d.get("portfolio_gas_monthly") or None,
             "preflight_only": bool(self.data.get("preflight_only")) or None,  # the "Check the inputs only" button
             "price_what_passes": d.get("price_what_passes") or None,
             **output_templates.settings_for(d.get("output_template")),
@@ -702,9 +678,12 @@ def rerun_initial(run) -> dict:
         initial["cost_test"] = cost_test_value(ct["pack"])
     elif ct.get("build"):
         initial["cost_test"] = cost_test_value(build=ct["build"])
-    for k in ("acc_purpose", "filing_validation", "filing_year", "base_year", "price_what_passes"):
+    for k in ("filing_validation", "filing_year", "base_year", "price_what_passes"):
         if st.get(k) is not None:
             initial[k] = st[k]
+    for k in ("portfolio_8760", "portfolio_gas_monthly"):  # an older run's 8,760 profile was True: kWh
+        if st.get(k):
+            initial[k] = "kwh" if st[k] is True else st[k]
     return initial
 
 
@@ -946,7 +925,6 @@ class RunPurposeForm(forms.Form):
     release = forms.ChoiceField(label="Engine release", required=False)
     acc_version = forms.ChoiceField(label="ACC")
     market_effects = forms.TypedChoiceField(label="Market effects", choices=MARKET_EFFECTS, coerce=float, initial="0")
-    acc_purpose = forms.ChoiceField(label="Priced for", required=False, choices=ACC_PURPOSES)
     filing_validation = forms.ChoiceField(label="CEDARS filing checks", required=False, choices=list(service.FILING_CHECKS.items()))
     filing_year = forms.IntegerField(
         label="Filing year (optional)",
@@ -986,7 +964,6 @@ class RunPurposeForm(forms.Form):
         self.fields["release"].choices = [("", "The default release")] + [(r.release, f"ReCET {r.release}") for r in releases]
         accs = sorted({a for r in releases for a in service.accs_for(r, service.RECET)}, reverse=True)
         self.fields["acc_version"].choices = [(a, f"{a} ACC") for a in accs]
-        self.fields["acc_purpose"].choices = service.acc_purposes()
 
     @property
     def detail_fields(self):
@@ -1002,7 +979,6 @@ class RunPurposeForm(forms.Form):
             "release": d.get("release") or "",
             "acc_version": d["acc_version"],
             "market_effects": d.get("market_effects") or 0.0,
-            "acc_purpose": d.get("acc_purpose") or "",
             "filing_validation": d.get("filing_validation") or "",
             "filing_year": d.get("filing_year"),
             "cost_test_set": d["cost_test_set"].pk if d.get("cost_test_set") else None,
@@ -1031,7 +1007,6 @@ def purpose_initial(p) -> dict:
         "release": st["release"],
         "acc_version": st["acc_version"],
         "market_effects": "0.05" if st["market_effects"] else "0",
-        "acc_purpose": st["acc_purpose"],
         "filing_validation": st["filing_validation"],
         "filing_year": st["filing_year"],
         "cost_test_set": st["cost_test_set"],

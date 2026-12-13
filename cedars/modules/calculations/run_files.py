@@ -24,7 +24,17 @@ KINDS: list[tuple[str, str, str]] = [
     ("results", r"components_summary_", "The portfolio value of each avoided-cost component, checked against the totals."),
     ("results", r"portfolio_8760_peaks_", "The peak hours of each hourly portfolio profile."),
     ("results", r"portfolio_8760_unshaped_", "The measures left out of the hourly portfolio profile, and why."),
-    ("results", r"portfolio_8760_", "The portfolio's net kWh for each hour of the year, by PA and climate zone."),
+    (
+        "results",
+        r"portfolio_8760_",
+        "The portfolio's net and gross kWh (and undiscounted avoided costs, when asked for) for each hour of each year, by PA.",
+    ),
+    ("results", r"portfolio_gas_monthly_unshaped_", "The measures left out of the monthly gas profile, and why."),
+    (
+        "results",
+        r"portfolio_gas_monthly_",
+        "The portfolio's net and gross therms (and undiscounted avoided costs, when asked for) for each month of each year, by PA.",
+    ),
     ("results", r"cet_comparison_measures_", "Each measure's outputs beside the CET run's, matched by CET_ID."),
     ("results", r"cet_comparison_summary_", "The run's totals beside the CET run's."),
     ("results", r"comparison_summary_", "The portfolio totals on each ACC, and their differences."),

@@ -9,7 +9,7 @@ SPEC_VERSION = 1
 
 # The RunConfig settings a run may set, with their labels (the job spec's `settings` block; ReCET's jobspec.settings_fields()).
 SETTINGS = {
-    "acc_purpose": "Priced for",
+    "acc_purpose": "Priced for",  # retired 2026-12-13 (service.RETIRED_SETTINGS): kept to name it on older runs
     "allocate_statewide": "Statewide allocation",
     "filing_validation": "CEDARS filing checks",
     "filing_year": "Filing year",
@@ -23,9 +23,10 @@ SETTINGS = {
     "output_template_name": "Output template name",
     "compare_with": "Compared with the ACC",
     "components": "ACC components priced separately",
-    "portfolio_8760": "Combined 8,760 profile",
-    "profile_years": "Years of the combined 8,760 profile",
-    "apply_exclude_from_ce": "Exclude_From_CE programs left out of the summary",
+    "portfolio_8760": "Combined 8,760 electric profile",
+    "portfolio_gas_monthly": "Combined monthly gas profile",
+    "profile_years": "Years of the combined 8,760 profile",  # retired, as acc_purpose
+    "apply_exclude_from_ce": "Exclude_From_CE programs left out of the summary",  # retired, as acc_purpose
     "cost_test_set": "Cost-test set",  # a published set's id; a draft goes as inputs.cost_tests (service.cost_test_pack)
 }
 

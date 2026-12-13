@@ -338,7 +338,7 @@ def test_a_claimer_needs_claims_submit(make_user, pge, pge_admin, year, programs
 def test_priced_then_confirmed_and_published(filer, year, pge, programs, release, make_user):  # noqa: F811
     v = service.upload_claims(filer, deadline(), pge, q1(), "q1.zip")
     run = Run.objects.get(pk=service.price(filer, v))
-    assert run.acc_version == "2026" and run.settings == {"allocate_statewide": False, "acc_purpose": "claims"}
+    assert run.acc_version == "2026" and run.settings == {"allocate_statewide": False}
     with pytest.raises(AccessDenied, match="Price this version first"):
         service.confirm(filer, v)
     finish_run(run)

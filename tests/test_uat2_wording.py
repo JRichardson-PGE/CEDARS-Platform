@@ -35,8 +35,9 @@ def test_findings_are_counted_by_record_and_the_unit_agrees():
 
 
 def test_run_settings_name_their_choices():
-    shown = dict(settings_view({"filing_validation": "claims", "acc_purpose": "claims", "include_societal": True}))
-    assert shown["CEDARS filing checks"] == "Claims rules" and shown["Priced for"] == "Claims"
+    shown = dict(settings_view({"filing_validation": "claims", "portfolio_8760": True, "portfolio_gas_monthly": "costs"}))
+    assert shown["CEDARS filing checks"] == "Claims rules" and shown["Combined 8,760 electric profile"] == "kWh"
+    assert shown["Combined monthly gas profile"] == "With avoided costs (undiscounted)"
 
 
 def test_recovery_codes_pages_use_sentence_case():

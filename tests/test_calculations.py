@@ -108,7 +108,8 @@ def test_a_run_stores_its_inputs_pins_them_and_queues(tmp_path, analyst, pge, re
     assert spec["engine"] == {"release": "0.1.78", "calculation": "recet"}
     assert spec["inputs"]["job_zip"] == {"uri": uploads.uri(run.inputs["job_zip"]["key"]), "sha256": run.inputs["job_zip"]["sha256"]}
     assert "/uploads/" in spec["inputs"]["job_zip"]["uri"] and "/results/" in spec["outputs"]["uri"]
-    assert spec["settings"] == {"acc_version": "2024", "acc_purpose": "claims", "emissions": False, "programs_replace": True}
+    # Priced for (acc_purpose) is retired: a call that still sends it is accepted and it is dropped
+    assert spec["settings"] == {"acc_version": "2024", "emissions": False, "programs_replace": True}
     assert spec["outputs"]["uri"].endswith(f"runs/{run.id}/out/") and spec["outputs"]["format"] == "csv.zip"
     assert spec["context"] == {"platform_run_id": str(run.id), "organisation": "PGE", "input_hash": run.input_hash}
     e = AuditEvent.objects.get(action="calculation_run.queued")
@@ -496,7 +497,7 @@ def test_new_run_page_starts_a_run(tmp_path, signed_in, analyst, release):
     )
     run = Run.objects.get()
     assert r.status_code == 302 and r["Location"] == f"/calculations/runs/{run.pk}/"
-    assert run.settings == {"acc_purpose": "claims", "filing_validation": "claims", "include_societal": True, "emissions": True}
+    assert run.settings == {"filing_validation": "claims", "include_societal": True, "emissions": True}
     html = c.get(r["Location"]).content.decode()
     assert "Q1 claims" in html and "next in line for small runs" in html and "Stop the run" in html
     assert c.get(f"/calculations/runs/{run.pk}/status.json").json()["status"] == "queued"

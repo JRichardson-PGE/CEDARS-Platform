@@ -80,7 +80,7 @@ def confirmed_sw(filer, pge) -> SubmissionVersion:  # noqa: F811
     v = service.upload_claims(filer, sw_deadline(), pge, sw_upload(), "sw.zip")
     assert v.status == SubmissionVersion.Status.VALIDATED, service.findings(v)
     run = Run.objects.get(pk=service.price(filer, v))
-    assert run.settings == {"allocate_statewide": True, "acc_purpose": "claims"}
+    assert run.settings == {"allocate_statewide": True}
     finish_allocated(run)
     v.refresh_from_db()
     return service.confirm(filer, v)

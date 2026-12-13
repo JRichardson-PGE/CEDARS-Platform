@@ -2122,7 +2122,7 @@ def price(actor, v: SubmissionVersion) -> str:
             name=name,
             acc_version=cy.acc_version,
             allocation_version=cy.allocation_version,
-            settings={"allocate_statewide": statewide, "acc_purpose": "claims"},
+            settings={"allocate_statewide": statewide},  # ReCET flags records whose own ACC is not the claim year's
             cost_test_set=cy.cost_test_set,
             profiles_8760=parent_profiles_file(v),
         )

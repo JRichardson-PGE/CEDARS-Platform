@@ -122,7 +122,7 @@ def test_an_api_run_takes_its_purposes_settings(key, release, worker, tmp_path, 
     run = Run.objects.get()
     assert run.acc_version == "2024" and run.engine_release == "0.1.78"
     assert run.settings["market_effects"] == 0.05 and run.settings["filing_validation"] == "claims"
-    assert run.settings["acc_purpose"] == "claims"
+    assert "acc_purpose" not in run.settings  # an earlier version's Priced for is kept with it and not used
     assert run.purpose_version == p.current and run.purpose_changes == []
     want = {"key": "2026-claims", "name": "2026 Claims", "version": 2, "changed": []}
     assert run.spec["context"]["run_purpose"] == want and r.json()["run_purpose"] == want

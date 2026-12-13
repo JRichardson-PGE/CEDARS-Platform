@@ -242,7 +242,7 @@ def start(
         )
     cy = service.claim_year(v.submission.deadline)
     statewide = Program.objects.filter(prg_id__in=v.claim_lines.values("prg_id"), statewide=True).exists()
-    settings = {"allocate_statewide": statewide, "acc_purpose": "claims"}  # as service.price: ReCET flags records off the year's ACC
+    settings = {"allocate_statewide": statewide}  # as service.price: ReCET flags records whose own ACC is not the run's
     label = f"{v.submission.organisation.code} {service.label(v.submission.deadline)}, version {v.number}"
     name = (name or "").strip() or f"{label} restated on ReCET {release}, {acc_version} ACC{' and others' if by_claim else ''}"
     kw = {"organisation": organisation, "release": release, "allocation_version": cy.allocation_version, "settings": settings,
