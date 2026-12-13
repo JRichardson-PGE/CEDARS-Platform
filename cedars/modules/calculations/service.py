@@ -30,7 +30,7 @@ from cedars.services import audit
 from cedars.services.accounts import permissions as perms
 from cedars.services.accounts import service as access
 from cedars.services.accounts.service import AccessDenied
-from cedars.services.refdata import cost_tests
+from cedars.services.refdata import cost_tests, rates
 from cedars.services.refdata import service as refdata
 from cedars.services.refdata.models import PackVersion
 from cedars.services.registry import service as registry
@@ -58,6 +58,7 @@ REPLICA_REFUSES = (
 )
 # Settings an older ReCET release does not know: the first release that takes each (its worker refuses an unknown setting).
 SETTING_SINCE = {"price_what_passes": "0.1.110"}
+RATES_SINCE = "0.1.114"  # the first ReCET release that takes a run's retail rates (its rates_file)
 MARKET_EFFECTS = (0.0, 0.05)  # CET's Market Effects: none, or 5% of benefits and costs (ReCET RunConfig.market_effects)
 
 
@@ -384,6 +385,9 @@ class RunRequest:
     # whether a CostTests.yaml in the job zip prices the run (New run: unless another set is chosen; it is then left out, with a note)
     use_job_cost_tests: bool = True
     notes: tuple[str, ...] = ()  # said on the run's page with the rest of its notes
+    # price bills on the starter's own utility's newest draft retail rates (analysis runs only; refdata/rates.py). Every other utility,
+    # and every run without it, uses the published version in force for each ACC the run prices.
+    rates_draft: bool = False
 
 
 def run_name(job_name: str, acc_version: str) -> str:
@@ -536,6 +540,28 @@ def packs_for(req: RunRequest, *, filing: bool) -> list[PackVersion]:
             raise AccessDenied(f"{why} Publish it first, or price this as an analysis run.")
         out.append(pack)
     return out
+
+
+def run_rates(actor, req: RunRequest, st: dict, organisation, *, filing: bool) -> dict:
+    """The retail rate versions a ReCET run prices bills on ({(ACC, utility): version}, refdata/rates.py): each utility's version in force
+    for the run's ACC and the other ACCs its records name; with `rates_draft`, the starter's own utility's newest draft (analysis runs
+    only). Empty for a CET replica (it prices on its release's own tables) and a release before RATES_SINCE: the engine's built-in rates."""
+    if req.rates_draft and (filing or st.get("filing_validation") or st.get("acc_purpose")):
+        raise AccessDenied(
+            "Draft retail rates are for analysis runs only: a filing, or a run with CEDARS filing checks or priced for a filing, uses "
+            "the published rates. Untick the draft rates, or choose Custom without filing checks or Priced for."
+        )
+    if req.calculation != RECET or not release_at_least(req.release.release, RATES_SINCE):
+        if req.rates_draft:
+            raise AccessDenied(f"Draft retail rates need ReCET's own calculation on ReCET {RATES_SINCE} or later.")
+        return {}
+    if req.rates_draft and not rates.sees_drafts(actor, organisation):
+        raise AccessDenied(f"Only {organisation.code}'s people who keep its retail rates may price a run on its draft rates.")
+    accs = {int(a) for a in (req.acc_version, *req.record_accs) if str(a).isdigit()}
+    chosen = rates.for_run(accs, organisation=organisation, drafts=req.rates_draft)
+    if req.rates_draft and not any(v.status == v.Status.DRAFT for v in chosen.values()):
+        raise AccessDenied(f"{organisation.code} has no draft retail rates for the {req.acc_version} ACC.")
+    return chosen
 
 
 def record_acc_packs(req: RunRequest, *, filing: bool) -> list[PackVersion]:
@@ -869,6 +895,11 @@ def _create_run(
             key = run.storage_prefix + "cost_tests.yaml"
             inputs["cost_tests"] = {"key": key, "sha256": hashlib.sha256(data).hexdigest(), "bytes": uploads.put_bytes(key, data).size}
     extra = record_acc_packs(req, filing=submission_version is not None)
+    chosen = run_rates(actor, req, st, organisation, filing=submission_version is not None)
+    if chosen:  # each utility's published rates (or the starter's own draft) for the ACCs priced, as the engine's rates_file
+        data = rates.run_file(chosen)
+        key = run.storage_prefix + "rates.xlsx"
+        inputs["rates"] = {"key": key, "sha256": hashlib.sha256(data).hexdigest(), "bytes": uploads.put_bytes(key, data).size}
     run.settings = st
     run.inputs = inputs
     pinned = refdata.pin(packs)
@@ -889,6 +920,8 @@ def _create_run(
         }
         if req.cost_test_build is not None:  # one of the user's own sets from the set builder
             run.spec["context"]["cost_tests"]["build"] = req.cost_test_build.pk
+    if chosen:
+        run.spec["context"]["rates"] = rates.pin(chosen)
     if req.options_applied:
         notes.append(f"Settings from the job's RunOptions: {', '.join(req.options_applied)}.")
     notes.extend(req.notes)
@@ -1556,6 +1589,7 @@ def _record_for_submission(run: Run) -> None:
         "allocation_sha256": (run.inputs.get("sw_factors") or {}).get("sha256"),
         "programs_sha256": (run.inputs.get("programs") or {}).get("sha256"),
         "cost_tests": ((run.spec or {}).get("context") or {}).get("cost_tests"),
+        "rates": run.retail_rates,  # refdata.rates.pin of the retail rate versions bills were priced on
         "packs": ((run.spec or {}).get("context") or {}).get("packs") or {},  # refdata.pin of the packs, by kind (their ids)
         "spec_key": run.storage_prefix + "job.json",
         "receipt_key": out + "receipt.json",

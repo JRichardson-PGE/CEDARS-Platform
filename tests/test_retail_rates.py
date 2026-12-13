@@ -40,6 +40,14 @@ def keeper(make_user, cpuc_admin, pge):
     u = make_user("rates@pge.example.org", "Rae Rates")
     access.grant(cpuc_admin, u, pge, perms.RATES_MANAGE, reason="keeps the rates")
     access.grant(cpuc_admin, u, pge, perms.RATES_PUBLISH, reason="publishes the rates")
+    access.grant(cpuc_admin, u, pge, "calculations.submit", reason="starts runs")
+    return u
+
+
+@pytest.fixture
+def analyst(make_user, cpuc_admin, pge, keeper):
+    u = make_user("analyst@pge.example.org", "Ana Lyst")
+    access.grant(cpuc_admin, u, pge, "calculations.submit", reason="starts runs")
     return u
 
 
@@ -188,3 +196,67 @@ def test_the_pages(v1, keeper, pge, client, make_user):
     bad = SimpleUploadedFile("bad.csv", b"nothing,here\n1,2\n")
     page = c.post(f"/reference-data/rates/PGE/{ACC}/upload/", {"file": bad, "reason": "bad"}).content.decode()
     assert "Save as a draft" in page and not rates.set_for(pge, ACC).versions.filter(number=4).exists()
+
+
+# --- runs
+
+
+@pytest.fixture
+def release_114(cpuc_admin):
+    from cedars.modules.calculations import service
+
+    return service.add_release(
+        cpuc_admin, release="0.1.114", calculations=["recet", "cet-25.1"], accs={"recet": ["2026"], "cet-25.1": ["2026"]}
+    )
+
+
+def _request(release, **kw):
+    from cedars.modules.calculations import service
+
+    kw.setdefault("name", "rates run")
+    kw.setdefault("calculation", "recet")
+    kw.setdefault("acc_version", "2026")
+    return service.RunRequest(release=release, **kw)
+
+
+def test_a_run_is_priced_on_the_published_rates_and_records_them(v1, keeper, pge, release_114, tmp_path):
+    from cedars.modules.calculations import service
+
+    from .test_calculations import job_zip
+
+    run = service.create_run(keeper, pge, _request(release_114), job_zip(tmp_path))
+    assert "rates" in run.inputs and run.spec["inputs"]["rates"]["sha256"] == run.inputs["rates"]["sha256"]
+    assert [(r["utility"], r["version"], r["status"]) for r in run.retail_rates] == [
+        ("PGE", 1, "published"),
+        ("SCE", 1, "published"),
+        ("SCG", 1, "published"),
+    ]
+    replica = service.create_run(keeper, pge, _request(release_114, calculation="cet-25.1", name="replica"), job_zip(tmp_path))
+    assert "rates" not in replica.inputs and replica.retail_rates == []
+
+
+def test_an_analysis_run_may_use_its_own_utilitys_draft(v1, keeper, pge, release_114, tmp_path, analyst):
+    from cedars.modules.calculations import service
+
+    from .test_calculations import job_zip
+
+    with pytest.raises(AccessDenied, match="no draft"):
+        service.create_run(keeper, pge, _request(release_114, rates_draft=True), job_zip(tmp_path))
+    d = rates.upload(keeper, pge, ACC, _book(v1["PGE"], change=1.1), "pge.xlsx", reason="r")
+    run = service.create_run(keeper, pge, _request(release_114, rates_draft=True), job_zip(tmp_path))
+    assert {r["utility"]: (r["version"], r["status"]) for r in run.retail_rates}["PGE"] == (d.number, "draft")
+    with pytest.raises(AccessDenied, match="analysis runs only"):
+        service.create_run(keeper, pge, _request(release_114, rates_draft=True, settings={"acc_purpose": "claims"}), job_zip(tmp_path))
+    with pytest.raises(AccessDenied, match="keep its retail rates"):
+        service.create_run(analyst, pge, _request(release_114, rates_draft=True), job_zip(tmp_path))
+
+
+def test_new_run_offers_the_draft_rates_only_to_their_keepers_while_there_is_a_draft(v1, keeper, pge, release_114, analyst):
+    c = Client()
+    sign_in(c, keeper)
+    page = page_only(c.get("/calculations/new/?mode=advanced").content.decode())
+    assert "Retail rates" in page and "Each utility&#x27;s published rates" in page and "id_rates_draft" not in page
+    rates.upload(keeper, pge, ACC, _book(v1["PGE"], change=1.1), "pge.xlsx", reason="r")
+    assert "id_rates_draft" in c.get("/calculations/new/?mode=advanced").content.decode()
+    sign_in(c, analyst)
+    assert "id_rates_draft" not in c.get("/calculations/new/?mode=advanced").content.decode()

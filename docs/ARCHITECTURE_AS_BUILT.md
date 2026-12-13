@@ -3064,7 +3064,11 @@ summarize. A pull request that builds part of a service or module updates its su
   each set is the engine's own rates for that ACC (`load_engine_rates`; the 2026 ACC's are CET Version 2028's, published with it).
   Every upload, publication, discard and withdrawal is an audit event (`rates.*`). `rates.for_run` / `run_file` / `pin` give a run the
   versions in force (or the utility's own newest draft for its analysis runs) as the engine's `rates_file`; an ACC with no published
-  version uses the engine's built-in rates.
+  version uses the engine's built-in rates. `calculations.service.run_rates` sends them as the run's `rates` input (`rates.xlsx`,
+  pinned by SHA-256) for ReCET's own calculation on ReCET 0.1.114 or later (a CET replica prices on its release's tables), records
+  `rates.pin` in the spec's context (`Run.retail_rates`, shown on the run page and kept with a filing's calculation), and takes the
+  starter's draft only with `rates_draft` (New run's Advanced "Price bills on my utility's draft retail rates", offered to the
+  utility's rate keepers while it has a draft; the API's `rates_draft`), never with filing checks, Priced for or a filing.
 
 #### 17.2.11 Retention
 
