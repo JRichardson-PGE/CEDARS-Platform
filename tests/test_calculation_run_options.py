@@ -226,9 +226,10 @@ def test_basic_asks_for_the_purpose_the_job_and_a_name_and_advanced_holds_the_re
     until the switch shows it. Run for is gone: every run started here is the starter's own."""
     page = web.get("/calculations/new/").content.decode()
     job = _section(page, 'id="the-job"', "</fieldset>")
-    for name in ("purpose", "name", "job"):
+    # Jake, 2026-12-13: Output files sits beside the job file
+    for name in ("purpose", "name", "job", "output_format"):
         assert f'name="{name}"' in job, name
-    assert job.count("<select") + job.count("<input") == 3 and 'name="run_for"' not in page
+    assert job.count("<select") + job.count("<input") == 4 and 'name="run_for"' not in page
     assert '<div id="advanced" class="stack" hidden>' in page
     assert 'value="basic" formnovalidate aria-pressed="true"' in page
     # Jake, 2026-12-12: Start the run follows the basic settings, then what the run will use, then Advanced
@@ -241,17 +242,21 @@ def test_basic_asks_for_the_purpose_the_job_and_a_name_and_advanced_holds_the_re
         "market_effects",
         "compare_with",
         "acc_purpose",
-        "cost_test_set",
-        "include_societal",
-        "allocate_statewide",
+        "cost_test",
+        "statewide",
         "filing_validation",
-        "emissions",
         "portfolio_8760",
         "profile_years",
-        "output_format",
         "output_template",
     ):
         assert f'name="{name}"' in advanced, name
+    # Jake, 2026-12-13: societal and emissions are always produced; one dropdown each for cost tests and statewide allocation
+    for name in ("include_societal", "emissions", "allocate_statewide", "allocation_version", "cost_test_set", "cost_test_build"):
+        assert f'name="{name}"' not in page, name
+    # two groups: what changes the calculation, then what changes the outputs
+    method, outputs = _section(advanced, 'id="method"', "</fieldset>"), _section(advanced, 'id="outputs"', "</fieldset>")
+    assert 'name="cost_test"' in method and 'name="statewide"' in method and 'name="compare_with"' in outputs
+    assert outputs.rindex('name="components"') > outputs.index('name="portfolio_8760"')
     # the first claims purpose is chosen, and the box says what the run will use
     uses = _section(page, 'id="uses"', "</section>")
     assert "2025 Claims (version 1)" in uses and "2022 ACC" in uses and "Allocated to the IOUs" in uses

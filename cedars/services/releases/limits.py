@@ -317,6 +317,16 @@ LIMITS = [
         "CALCULATIONS_MAX_RECORDS",
     ),
     Limit(
+        "excel_measures",
+        "Measures in a run written as Excel",
+        RUNS,
+        lambda: settings.CALCULATIONS_EXCEL_MAX_MEASURES,
+        "measures",
+        "New run and the API, when Excel is chosen for the output files.",
+        "A larger run's outputs are written as CSV in zip files instead; New run switches the choice and the run's page says why.",
+        "CALCULATIONS_EXCEL_MAX_MEASURES",
+    ),
+    Limit(
         "queued_runs",
         "Runs one account may have waiting or running",
         RUNS,

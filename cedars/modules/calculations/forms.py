@@ -6,7 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from cedars.core import uploads
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import builder
-from cedars.services.refdata.models import CostTestBuild, PackVersion
+from cedars.services.refdata.models import PackVersion
 from cedars.services.registry.models import AllocationVersion
 from cedars.services.submissions.models import Deadline
 
@@ -51,14 +51,39 @@ PURPOSE_FORM_FIELDS = (
     "acc_purpose",
     "filing_validation",
     "filing_year",
-    "cost_test_set",
-    "include_societal",
-    "allocate_statewide",
-    "allocation_version",
+    "cost_test",
+    "statewide",
 )
-PURPOSE_KEY = {"engine": "release", **{f: f for f in PURPOSE_FORM_FIELDS if f != "engine"}}
-CHECKBOXES = ("include_societal", "allocate_statewide")
+# the purpose settings each field holds (calculations.purposes.FIELDS): Statewide program allocation holds two
+PURPOSE_KEYS = {"engine": ("release",), "cost_test": ("cost_test_set",), "statewide": ("allocate_statewide", "allocation_version")}
+CHECKBOXES = ()
 CUSTOM = ""  # the purpose choice for a run that sets every setting itself
+NOT_ALLOCATED = ""  # Statewide program allocation's "Don't Allocate to the IOUs" (a form that sends nothing allocates nothing)
+MOST_RECENT = "recent"  # its "Allocate using the most recent confirmed factors"; a version's id names that version
+JOB_SET = "job"  # Cost-test set's "The job's own CostTests.yaml"
+
+
+def statewide_value(allocate, version) -> str:
+    """Statewide program allocation's value for the two settings: "" (not allocated), "recent" (the most recent factors) or a
+    version's id."""
+    return NOT_ALLOCATED if not allocate else str(getattr(version, "pk", version) or MOST_RECENT)
+
+
+def cost_test_value(pack=None, build=None) -> str:
+    """Cost-test set's value: "" (the set in force), "pack:<id>" (a registered set) or "build:<id>" (one of the person's own)."""
+    if build is not None:
+        return f"build:{getattr(build, 'pk', build)}"
+    return f"pack:{getattr(pack, 'pk', pack)}" if pack not in (None, "") else ""
+
+
+def purpose_keys(field: str, a, b) -> list[str]:
+    """The purpose settings (purposes.FIELDS keys) that differ between a field's two values."""
+    if field == "statewide":
+        a, b = str(a or ""), str(b or "")
+        if (a == NOT_ALLOCATED) != (b == NOT_ALLOCATED):
+            return ["allocate_statewide"]
+        return [] if a == b else ["allocation_version"]
+    return [] if _text(a) == _text(b) else list(PURPOSE_KEYS.get(field, (field,)))
 
 
 def purpose_form_values(version, default_release) -> dict:
@@ -75,10 +100,8 @@ def purpose_form_values(version, default_release) -> dict:
         "acc_purpose": st["acc_purpose"] or "",
         "filing_validation": st["filing_validation"] or "",
         "filing_year": str(st["filing_year"] or ""),
-        "cost_test_set": str(st["cost_test_set"] or ""),
-        "include_societal": bool(st["include_societal"]),
-        "allocate_statewide": bool(st["allocate_statewide"]),
-        "allocation_version": str(st["allocation_version"] or ""),
+        "cost_test": cost_test_value(st["cost_test_set"]),
+        "statewide": statewide_value(st["allocate_statewide"], st["allocation_version"]),
     }
 
 
@@ -95,6 +118,15 @@ def runnable(purposes, releases) -> list:
         if release is not None and v["acc_version"] in service.accs_for(release, service.RECET):
             out.append(p)
     return out
+
+
+def _flat(choices):
+    """A field's choices with its groups opened: [(value, label)]."""
+    for k, label in choices:
+        if isinstance(label, (list, tuple)):
+            yield from label
+        else:
+            yield k, label
 
 
 def _text(v) -> str:
@@ -135,8 +167,8 @@ class NewRunForm(forms.Form):
     job = forms.FileField(
         label="Job file (.zip or .xlsx)",
         help_text=uploads.limit_text(
-            "Measure.csv and, optionally, ProgramCost.csv and any optional file (Optional input files, in Advanced, lists them), zipped "
-            "together, or ReCET's job workbook",
+            "Measure.csv and, optionally, ProgramCost.csv and any optional file (the templates below list them), zipped together, or "
+            "ReCET's job workbook",
             False,
         ),
         validators=[uploads.check_size],
@@ -172,26 +204,18 @@ class NewRunForm(forms.Form):
         choices=ACC_PURPOSES,
         help_text="Records on an ACC that does not apply to their program year are flagged, not stopped",
     )
-    allocate_statewide = forms.BooleanField(label="Allocate statewide programs to the IOUs", required=False)
-    allocation_version = forms.ModelChoiceField(
-        label="Allocation version",
+    statewide = forms.ChoiceField(
+        label="Statewide program allocation",
         required=False,
-        queryset=AllocationVersion.objects.filter(status=AllocationVersion.Status.CONFIRMED),
-        empty_label="The most recent for the job's program year",
+        help_text="How the records of statewide programs are split among the IOUs that fund them: by the most recent confirmed factors "
+        "for the job's program year, by a confirmed allocation version you name, or not at all",
     )
-    cost_test_set = forms.ModelChoiceField(
+    cost_test = forms.ChoiceField(
         label="Cost-test set",
         required=False,
-        queryset=PackVersion.objects.filter(kind=PackVersion.Kind.COST_TESTS).exclude(status=PackVersion.Status.WITHDRAWN),
-        empty_label="The set in force for the job's first program year",
-        help_text="The cost tests it is priced on (ReCET's own calculation). A draft set is for analysis runs only",
-    )
-    cost_test_build = forms.ModelChoiceField(
-        label="Or one of my cost-test sets",
-        required=False,
-        queryset=CostTestBuild.objects.none(),
-        empty_label="None",
-        help_text="A set you built (or one shared with your organization) on Cost-test sets, for an analysis run only, sent as its file",
+        help_text="The cost tests the run is priced on. A filing purpose takes a published set, so only those are listed; drafts, your "
+        "own sets and a set in the job are for analysis runs (choose Custom as the run purpose to see them). A CostTests.yaml in the job "
+        "zip is chosen for you",
     )
     filing_validation = forms.ChoiceField(
         label="CEDARS filing checks",
@@ -201,13 +225,11 @@ class NewRunForm(forms.Form):
         "rules or none, a budget filing purpose the budget filing rules or none, Custom every one",
     )
     filing_year = forms.IntegerField(label="Filing year (optional)", required=False, min_value=2000, max_value=2100)
-    include_societal = forms.BooleanField(label="Societal cost test (SCB and SCH)", required=False, initial=True)
     components = forms.BooleanField(
         label="Price each ACC component separately",
         required=False,
         help_text="Adds each component's value per measure and a components summary (ReCET's own calculation)",
     )
-    emissions = forms.BooleanField(label="Emissions", required=False, initial=True)
     price_what_passes = forms.BooleanField(
         label="Price what passes",
         required=False,
@@ -230,7 +252,11 @@ class NewRunForm(forms.Form):
         max_length=60,
         help_text="e.g. 2028-2035, or 2028, 2029; blank is every year the measures cover",
     )
-    output_format = forms.ChoiceField(label="Output files", choices=list(service.OUTPUT_FORMATS.items()), initial="csv.zip")
+    output_format = forms.ChoiceField(
+        label="Output files",
+        initial="csv.zip",
+        help_text="The format of every output file. A job with more measures than Excel holds is written as CSV in zip files",
+    )
     output_template = forms.ModelChoiceField(
         label="Output template",
         required=False,
@@ -258,12 +284,35 @@ class NewRunForm(forms.Form):
                 lead = label if label[1:2].isupper() else label[:1].lower() + label[1:]
                 self.fields[field] = forms.BooleanField(label=f"Use the run's {lead} again", required=False, initial=True)
                 self.kept.append((name, label, field))
+        self.fields["output_format"].choices = service.output_formats()
+        self.fields["statewide"].choices = [
+            (NOT_ALLOCATED, "Don't Allocate to the IOUs"),
+            (MOST_RECENT, "Allocate using the most recent confirmed factors for the job's program year"),
+        ] + [
+            (str(a.pk), f"Allocate using {a.label}")
+            for a in AllocationVersion.objects.filter(status=AllocationVersion.Status.CONFIRMED).order_by("-pk")
+        ]
+        packs = PackVersion.objects.filter(kind=PackVersion.Kind.COST_TESTS).exclude(status=PackVersion.Status.WITHDRAWN)
+        self.packs = {p.pk: p for p in packs.order_by("label", "-registered_at")}
+        self.builds = {}
         if user is not None:
-            self.fields["cost_test_build"].queryset = builder.mine(user).filter(status__in=["building", "offered", "registered"])
-            self.fields["cost_test_build"].label_from_instance = lambda b: (
-                f"{b}{f' ({b.label})' if b.label else ''}"
-                + (f", {b.open_problems} problem{'s' if b.open_problems != 1 else ''}" if b.open_problems else "")
-            )
+            self.builds = {b.pk: b for b in builder.mine(user).filter(status__in=["building", "offered", "registered"])}
+        build_label = lambda b: (  # noqa: E731
+            f"{b}{f' ({b.label})' if b.label else ''}"
+            + (f", {b.open_problems} problem{'s' if b.open_problems != 1 else ''}" if b.open_problems else "")
+        )
+        published = [(cost_test_value(p), str(p)) for p in self.packs.values() if p.status == PackVersion.Status.PUBLISHED]
+        drafts = [(cost_test_value(p), str(p)) for p in self.packs.values() if p.status != PackVersion.Status.PUBLISHED]
+        choices = [("", "The set in force for the job's first program year"), (JOB_SET, "The job's own CostTests.yaml (analysis only)")]
+        for group, items in (
+            ("Published", published),
+            ("Drafts (analysis only)", drafts),
+            ("Mine and shared with me (analysis only)", [(cost_test_value(build=b), build_label(b)) for b in self.builds.values()]),
+        ):
+            if items:
+                choices.append((group, items))
+        self.fields["cost_test"].choices = choices
+        if user is not None:
             self.fields["output_template"].queryset = output_templates.visible(user)
             self.fields["output_template"].initial = output_templates.default_for(user)
         engines, accs = [], set()
@@ -284,7 +333,7 @@ class NewRunForm(forms.Form):
         self.purpose_changes: list[str] = []
 
     # Basic (Jake, 2026-12-12): the purpose, the job file and the name. Every other field is under Advanced.
-    JOB_FIELDS = ("purpose", "name", "job")
+    JOB_FIELDS = ("purpose", "name", "job", "output_format")
 
     def purpose_values(self, key: str) -> dict:
         """The purpose's settings as the fields hold them; Custom's are the form's own starting values."""
@@ -309,7 +358,35 @@ class NewRunForm(forms.Form):
             },
             "fields": list(PURPOSE_FORM_FIELDS),
             "labels": {f: str(self.fields[f].label).removesuffix(" (optional)") for f in PURPOSE_FORM_FIELDS},
+            "cost_tests": self.cost_test_words(),
         }
+
+    def cost_test_words(self) -> dict:
+        """Each Cost-test set choice's tests, as the line under it says them ("TRC (headline), PAC, ..."), and whether it is for
+        analysis runs only (a filing purpose's page leaves those out)."""
+        from cedars.services.refdata import cost_tests
+
+        def words(tests: dict, headline) -> str:
+            return ", ".join(f"{t} (headline)" if t in set(headline or ()) else t for t in tests)
+
+        out = {}
+        for p in self.packs.values():
+            h = cost_tests.header(p)
+            out[cost_test_value(p)] = {
+                "tests": words(h.get("tests") or {}, h.get("headline")),
+                "analysis": p.status != PackVersion.Status.PUBLISHED,
+            }
+        for b in self.builds.values():
+            tests = {t.get("id"): "" for t in (b.data or {}).get("tests") or [] if isinstance(t, dict) and t.get("id")}
+            out[cost_test_value(build=b)] = {"tests": words(tests, (b.data or {}).get("headline")), "analysis": True}
+        out[JOB_SET] = {"tests": "", "analysis": True}
+        return out
+
+    def cost_test_line(self) -> str:
+        """The line under Cost-test set: the tests the chosen set prices ("" when the page cannot say: the set in force is chosen
+        by the job's year, a job's own set when it is read)."""
+        tests = self.cost_test_words().get(_text(self["cost_test"].value()), {}).get("tests")
+        return f"Prices {tests}." if tests else ""
 
     def _field_text(self, name: str) -> str:
         """A purpose field's value as the page holds it now (posted, or the starting value)."""
@@ -331,7 +408,7 @@ class NewRunForm(forms.Form):
             return "On" if value else "Off"
         if name == "base_year":
             return str(value) if value else "The earliest claim year in the job"
-        for k, label in bf.field.choices:
+        for k, label in _flat(bf.field.choices):
             if _text(getattr(k, "value", k)) == _text(value):
                 return str(label)
         return str(value or "")
@@ -341,34 +418,42 @@ class NewRunForm(forms.Form):
         key = self["purpose"].value() or CUSTOM
         p = self.purposes.get(key)
         changed = self.changed_from(key) if p else []
-        if self.cost_test_build_or_file():
-            changed.append("cost_test_set")
         if p is None:
             title = "Custom"
         elif changed:
             title = f"Custom (from {p.name})"
         else:
             title = f"{p.name} (version {p.current.number})"
-        statewide = "Not allocated"
-        if self._field_text("allocate_statewide"):
+        sw = self._field_text("statewide")
+        if sw == NOT_ALLOCATED:
+            statewide = "Not allocated"
+        else:
             newest = "newest confirmed factors for the job's year"
             statewide = "Allocated to the IOUs, " + (
-                self._words("allocation_version") if self._field_text("allocation_version") else newest
+                newest if sw == MOST_RECENT else self._words("statewide").removeprefix("Allocate using ")
             )
+        job_set = getattr(self, "job_cost_tests", "")
+        if job_set and self._field_text("cost_test") in ("", JOB_SET):
+            cost_set = f"The job's own {job_set} (analysis only)"
+        else:
+            cost_set = self._words("cost_test")
         rows = [
             ("Engine", self._words("engine")),
             ("ACC", self._words("acc_version")),
             ("Market effects", self._words("market_effects")),
             ("First Year", self._words("base_year")),
             ("Filing checks", self._words("filing_validation")),
-            ("Cost-test set", "Your own set" if self.cost_test_build_or_file() else self._words("cost_test_set")),
+            ("Cost-test set", cost_set),
             ("Statewide programs", statewide),
         ]
         labels = [str(self.fields[f].label).removesuffix(" (optional)") for f in dict.fromkeys(changed)]
-        return {"title": title, "rows": rows, "changed": labels, "custom": p is None or bool(changed)}
-
-    def cost_test_build_or_file(self) -> bool:
-        return bool(self.is_bound and self.data.get("cost_test_build"))
+        note = ""
+        if job_set and self._field_text("cost_test") in ("", JOB_SET):
+            note = (
+                f"The job has its own {job_set}, so the run is priced on it. A set in the job is for analysis runs, so filing checks "
+                "are off and the run is Custom. Choose another set under Advanced to use that one instead."
+            )
+        return {"title": title, "rows": rows, "changed": labels, "custom": p is None or bool(changed), "note": note}
 
     def _apply_purpose(self, data: dict, options: dict | None = None) -> None:
         """Fill in the settings the person did not change: from the job's RunOptions where it sets them, else from the purpose; and note
@@ -388,12 +473,14 @@ class NewRunForm(forms.Form):
                 if f not in chosen:
                     data[f] = self._typed(f, mine[f])
         self._apply_options(data, options, chosen)
+        if self.job_cost_tests and (data.get("cost_test") or "") in ("", JOB_SET):
+            data["cost_test"] = JOB_SET  # a set in the job prices the run (Jake, 2026-12-13): an analysis run, so no filing checks
+            data["filing_validation"] = ""
+            data["acc_purpose"] = ""
         if p is None:
             return
         self.purpose_version = p.current
-        self.purpose_changes = [PURPOSE_KEY[f] for f in PURPOSE_FORM_FIELDS if _text(data.get(f)) != _text(mine[f])]
-        if self.cost_test_build_or_file() and "cost_test_set" not in self.purpose_changes:
-            self.purpose_changes.append("cost_test_set")
+        self.purpose_changes = list(dict.fromkeys(k for f in PURPOSE_FORM_FIELDS for k in purpose_keys(f, data.get(f), mine[f])))
 
     @staticmethod
     def _typed(f: str, v):
@@ -402,15 +489,16 @@ class NewRunForm(forms.Form):
             return float(v) if v not in ("", None) else None
         if f in ("base_year", "filing_year"):
             return int(v) if v else None
-        if f == "cost_test_set":
-            return PackVersion.objects.filter(pk=v).first() if v else None
-        if f == "allocation_version":
-            return AllocationVersion.objects.filter(pk=v).first() if v else None
         return v
 
     # RunOptions' settings (service.RUN_OPTIONS, the job API's names) by the field each sets here; release and calculation set the
     # engine together. On New run the purpose chosen on the page is the run's: RunOptions' run_purpose is for the API.
-    OPTION_FIELD = {o: o for o in service.RUN_OPTIONS if o not in ("run_purpose", "release", "calculation")}
+    OPTION_FIELD = {
+        **{o: o for o in service.RUN_OPTIONS if o not in ("run_purpose", "release", "calculation", "include_societal", "emissions")},
+        "cost_test_set": "cost_test",
+        "allocate_statewide": "statewide",
+        "allocation_version": "statewide",
+    }  # include_societal and emissions are always on (Jake, 2026-12-13): RunOptions' values for them are left alone
     YES = {"1", "true", "yes", "y", "on"}
     NO = {"0", "false", "no", "n", "off", ""}
 
@@ -433,7 +521,7 @@ class NewRunForm(forms.Form):
             if f in chosen or (f not in PURPOSE_FORM_FIELDS and self._changed_on_page(f)):
                 continue
             try:
-                data[f] = self._option_value(f, raw)
+                data[f] = self._option_value(option, f, raw, data.get(f))
             except forms.ValidationError as e:
                 self.add_error(None, f"RunOptions: {option} {raw!r}: {' '.join(e.messages)}")
                 continue
@@ -446,19 +534,30 @@ class NewRunForm(forms.Form):
             return (f in self.data) != bool(start)
         return _text(self.data.get(f, "")) != _text(start)
 
-    def _option_value(self, f: str, raw: str):
+    def _option_value(self, option: str, f: str, raw: str, now=None):
         field = self.fields[f]
+        if option == "allocate_statewide":
+            if raw.strip().lower() in self.NO:
+                return NOT_ALLOCATED
+            if raw.strip().lower() in self.YES:
+                return MOST_RECENT if (now or "") == NOT_ALLOCATED else now
+            raise forms.ValidationError("write yes or no.")
+        if option == "allocation_version":  # by its id, as the API takes it
+            v = AllocationVersion.objects.filter(pk=raw.strip(), status=AllocationVersion.Status.CONFIRMED).first() if raw.strip() else None
+            if v is None and raw.strip():
+                raise forms.ValidationError("no such confirmed allocation version.")
+            return statewide_value(now != NOT_ALLOCATED, v)
         if isinstance(field, forms.BooleanField):
             if raw.strip().lower() in self.YES:
                 return True
             if raw.strip().lower() in self.NO:
                 return False
             raise forms.ValidationError("write yes or no.")
-        if f == "cost_test_set":  # by its id, as the API takes it
-            pack = field.queryset.filter(label=raw).order_by("-registered_at").first()
+        if f == "cost_test":  # by its id, as the API takes it
+            pack = next((p for p in self.packs.values() if p.label == raw), None)
             if pack is None and raw:
                 raise forms.ValidationError("no such cost-test set.")
-            return pack
+            return cost_test_value(pack)
         if f == "profile_years":
             return raw
         return field.clean(raw)
@@ -482,7 +581,9 @@ class NewRunForm(forms.Form):
         except AccessDenied as e:
             self.add_error("job", str(e))
             options = {}
+        self.job_cost_tests = service.job_cost_tests(data.get("job"))
         self._apply_purpose(data, options)
+        self._split_choices(data)
         p = self.purposes.get(data.get("purpose") or CUSTOM)
         checks = data.get("filing_validation") or ""
         if p is not None and checks not in checks_for(p.kind):
@@ -503,14 +604,32 @@ class NewRunForm(forms.Form):
         except forms.ValidationError as e:
             self.add_error("profile_years", e)
         build = data.get("cost_test_build")
-        if build is not None:
-            if build.open_problems:
-                self.add_error("cost_test_build", f"{build} has {build.open_problems} problem(s); fix them on its Review step first.")
-            elif data.get("cost_test_set"):
-                self.add_error("cost_test_build", "Choose one cost-test set: a registered one or one of yours.")
+        if build is not None and build.open_problems:
+            self.add_error("cost_test", f"{build} has {build.open_problems} problem(s); fix them on its Review step first.")
         if data.get("profile_years") and not data.get("portfolio_8760"):
             self.add_error("profile_years", "Tick Combined 8,760 electric load profile to choose its years.")
         return data
+
+    job_cost_tests = ""  # the job zip's own CostTests.yaml, when it has one (read in clean)
+
+    def _split_choices(self, data: dict) -> None:
+        """The two one-dropdown settings as the run takes them: Statewide program allocation as allocate_statewide and its
+        allocation version; Cost-test set as a registered set, one of the person's own, or the job's own file."""
+        sw = data.get("statewide") or ""
+        data["allocate_statewide"] = sw != NOT_ALLOCATED
+        data["allocation_version"] = None
+        if sw not in (MOST_RECENT, NOT_ALLOCATED):
+            data["allocation_version"] = AllocationVersion.objects.filter(pk=sw, status=AllocationVersion.Status.CONFIRMED).first()
+        ct = data.get("cost_test") or ""
+        data["cost_test_set"] = data["cost_test_build"] = None
+        kind, _, pk = ct.partition(":")
+        if kind == "pack":
+            data["cost_test_set"] = self.packs.get(int(pk)) if pk.isdigit() else None
+        elif kind == "build":
+            data["cost_test_build"] = self.builds.get(int(pk)) if pk.isdigit() else None
+        elif ct == JOB_SET and not self.job_cost_tests:
+            self.add_error("cost_test", "The job has no CostTests.yaml: choose another cost-test set.")
+        data["use_job_cost_tests"] = ct in ("", JOB_SET)
 
     def run_request(self) -> service.RunRequest:
         d = self.cleaned_data
@@ -519,8 +638,8 @@ class NewRunForm(forms.Form):
             "allocate_statewide": d.get("allocate_statewide") or None,
             "filing_validation": d.get("filing_validation") or None,
             "filing_year": d.get("filing_year"),
-            "include_societal": bool(d.get("include_societal")),
-            "emissions": bool(d.get("emissions")),
+            "include_societal": True,  # always priced (Jake, 2026-12-13)
+            "emissions": True,
             "compare_with": d.get("compare_with") or None,
             "base_year": d.get("base_year"),
             "market_effects": d.get("market_effects") or None,  # 0% is the engine's default: not sent
@@ -546,6 +665,7 @@ class NewRunForm(forms.Form):
             purpose_version=self.purpose_version,
             purpose_changes=tuple(self.purpose_changes),
             options_applied=tuple(getattr(self, "applied_options", ())),
+            use_job_cost_tests=bool(d.get("use_job_cost_tests", True)),
         )
 
     @staticmethod
@@ -573,12 +693,16 @@ def rerun_initial(run) -> dict:
         "engine": f"{run.engine_release}|{run.calculation}",
         "acc_version": run.acc_version,
         "output_format": run.output_format,
-        "include_societal": st.get("include_societal", True),
-        "emissions": st.get("emissions", True),
-        "allocation_version": run.allocation_version_id,
+        "statewide": statewide_value(st.get("allocate_statewide"), run.allocation_version_id),
         "market_effects": "0.05" if st.get("market_effects") else "0",
     }
-    for k in ("acc_purpose", "allocate_statewide", "filing_validation", "filing_year", "base_year", "price_what_passes"):
+    context = (run.spec or {}).get("context") or {}
+    ct = context.get("cost_tests") or {}
+    if ct.get("pack"):
+        initial["cost_test"] = cost_test_value(ct["pack"])
+    elif ct.get("build"):
+        initial["cost_test"] = cost_test_value(build=ct["build"])
+    for k in ("acc_purpose", "filing_validation", "filing_year", "base_year", "price_what_passes"):
         if st.get(k) is not None:
             initial[k] = st[k]
     return initial
@@ -837,7 +961,6 @@ class RunPurposeForm(forms.Form):
         queryset=PackVersion.objects.filter(kind=PackVersion.Kind.COST_TESTS).exclude(status=PackVersion.Status.WITHDRAWN),
         empty_label="The set in force for the job's first program year",
     )
-    include_societal = forms.BooleanField(label="Societal cost test (SCB and SCH)", required=False, initial=True)
     allocate_statewide = forms.BooleanField(label="Allocate statewide programs to the IOUs", required=False)
     allocation_version = forms.ModelChoiceField(
         label="Allocation version",
@@ -883,7 +1006,6 @@ class RunPurposeForm(forms.Form):
             "filing_validation": d.get("filing_validation") or "",
             "filing_year": d.get("filing_year"),
             "cost_test_set": d["cost_test_set"].pk if d.get("cost_test_set") else None,
-            "include_societal": bool(d.get("include_societal")),
             "allocate_statewide": bool(d.get("allocate_statewide")),
             "allocation_version": d["allocation_version"].pk if d.get("allocation_version") else None,
         }
@@ -913,7 +1035,6 @@ def purpose_initial(p) -> dict:
         "filing_validation": st["filing_validation"],
         "filing_year": st["filing_year"],
         "cost_test_set": st["cost_test_set"],
-        "include_societal": st["include_societal"],
         "allocate_statewide": st["allocate_statewide"],
         "allocation_version": st["allocation_version"],
     }

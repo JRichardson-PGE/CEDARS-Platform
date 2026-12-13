@@ -17,19 +17,26 @@
   filing checks, the cost-test set and statewide allocation, and <strong>This run will use</strong> shows them. That is all most runs
   need (<strong>Basic</strong>). <strong>Advanced</strong>, at the top of the page, shows every setting, filled in from the purpose;
   change one and the run becomes Custom (from the purpose), on this page and on the run's page. Choose <strong>Custom</strong> as the
-  purpose to set each one yourself for an analysis run (<strong>Which ACC applies to my filing?</strong> helps). Under Advanced,
-  ReCET's own calculation can also price the job on a second ACC (<strong>Compare with another ACC</strong>: Results then has a tab for each
-  ACC and one comparing them), price each ACC component separately, and write the combined 8,760 electric load profile for the years
-  you choose (a list or a range, such as 2028-2035). <strong>Priced for</strong> flags records whose ACC does not apply to their
-  program year for claims or one named budget filing (any filing does not check the ACC); nothing is stopped. A problem with the
+  purpose to set each one yourself for an analysis run (<strong>Which ACC applies to my filing?</strong> helps).
+  <strong>Output files</strong>, beside the job file, starts as your last run's choice; a job with more measures than an Excel run
+  holds is written as CSV in zip files, and the page and the run say so. Every run writes the societal cost test (where the ACC has
+  one) and emissions. Advanced has two groups. <strong>Settings that affect the calculation method</strong>: the engine, the ACC, the
+  First Year, market effects, the <strong>Cost-test set</strong> (one list: the set in force, published sets, drafts and your own sets,
+  the last two for analysis runs only; the line under it names the tests the set prices, and a job with its own CostTests.yaml has it
+  chosen for it, which makes the run Custom with no filing checks), <strong>Statewide programs</strong> (don't allocate, allocate with
+  the most recent confirmed factors, or with one version) and price what passes. <strong>Settings that affect outputs</strong>: ReCET's
+  own calculation can price the job on a second ACC (<strong>Compare with another ACC</strong>: Results then has a tab for each ACC and
+  one comparing them), the filing checks, the output template, the combined 8,760 electric load profile for the years you choose (a
+  list or a range, such as 2028-2035), and pricing each ACC component separately. <strong>Priced for</strong> flags records whose ACC
+  does not apply to their program year for claims or one named budget filing (any filing does not check the ACC); nothing is stopped.
+  A problem with the
   job's format stops a run, unless <strong>Price what passes</strong> is ticked: the records with one are then left out and listed,
   with their problems, in the run's left-out records file, and the rest are priced. Filing checks never stop a run. Every run started on New run is your own.</li>
   <li>Choose <strong>Start the run</strong>, or <strong>Check the inputs only</strong>. The run's page shows its progress and the
   engine's log while it runs, then the input check (what stopped the run, what could not be priced and every other finding), its
   files, one at a time or all in one .zip, and its results.</li>
-  <li>A run you leave unnamed is named after its job file (or draft) and its ACC. <strong>What each cost-test set prices</strong>, under
-  Advanced, lists the registered sets and their tests; an analysis run may take a cost-test set file of your own instead (CostTests.yaml in the zip), recorded with
-  its SHA-256 (a filing, or a run with filing checks or <strong>Priced for</strong>, takes a published set). The run page explains its
+  <li>A run you leave unnamed is named after its job file (or draft) and its ACC. An analysis run may take a
+  cost-test set file of your own (CostTests.yaml in the zip), recorded with its SHA-256 (a filing, or a run with filing checks or <strong>Priced for</strong>, takes a published set). The run page explains its
   totals and says when retention deletes the run.</li>
 </ol>
 <h2>Build a cost-test set</h2>
@@ -48,7 +55,7 @@ Only the CPUC registers a set for everyone and pins a set to a filing.</p>
   <li>Every save is checked by the engine's own validator, and each problem is listed at the top of the step it belongs to and counted
   beside the step's name. <strong>Review</strong> lists them all, shows the set in the engine's words, lists what changed since
   the set it was copied from, and offers its file.</li>
-  <li>Price an analysis run on it from New run's <strong>Or one of my cost-test sets</strong>, or download the file and use it as your own
+  <li>Price an analysis run on it from New run's <strong>Cost-test set</strong> list (under Mine and shared with me), or download the file and use it as your own
   cost-test set file. A set everyone could use can be offered to the CPUC from Review, with a note; the CPUC registers it or declines it
   with a reason, which you are sent. A CPUC cost-test pack manager can register a set with no
   problems as a draft pack; the engine on the server records its engine check at once, and the manager publishes it.</li>

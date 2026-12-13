@@ -30,7 +30,8 @@ class Field:
     default: object
 
 
-# What a purpose sets, with the value a purpose that does not name it takes. "release" "" is the default engine release; "cost_test_set"
+# What a purpose sets, with the value a purpose that does not name it takes. Every run prices the societal tests (Jake, 2026-12-13):
+# an earlier version's include_societal is kept with it and not used. "release" "" is the default engine release; "cost_test_set"
 # and "allocation_version" are ids (None: the set in force for the job's first program year; the most recent confirmed version).
 FIELDS = (
     Field("release", "Engine release", ""),
@@ -42,7 +43,6 @@ FIELDS = (
     Field("filing_validation", "CEDARS filing checks", ""),
     Field("filing_year", "Filing year", None),
     Field("cost_test_set", "Cost-test set", None),
-    Field("include_societal", "Societal cost test", True),
     Field("allocate_statewide", "Statewide programs", False),
     Field("allocation_version", "Allocation version", None),
 )
@@ -149,8 +149,6 @@ def value_words(key: str, value) -> str:
     if key == "cost_test_set":
         p = _pack(value)
         return f"{p.label} {p.version}".strip() if p else "The set in force for the job's first program year"
-    if key == "include_societal":
-        return "On" if value else "Off"
     if key == "allocate_statewide":
         return "Allocated to the IOUs" if value else "Not allocated"
     if key == "allocation_version":
@@ -210,7 +208,6 @@ def check(kind: str, settings: dict) -> dict:
     st["market_effects"] = float(st["market_effects"] or 0)
     st["cost_test_set"] = pack.pk if pack else None
     st["allocation_version"] = alloc.pk if alloc else None
-    st["include_societal"] = bool(st["include_societal"])
     st["allocate_statewide"] = bool(st["allocate_statewide"])
     return st
 
