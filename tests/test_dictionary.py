@@ -74,6 +74,28 @@ def test_public_dictionary_pages(client, catalog):
     assert client.get("/dictionary/templates/claims/Nope.csv").status_code == 404
 
 
+def test_any_column_sorts_the_field_list(client, catalog):
+    import re
+
+    def names(query):
+        body = client.get("/dictionary/", query).content.decode()
+        return re.findall(r'<th scope="row"><a href="/dictionary/fields/[^"]+/">([^<]+)</a>', body), body
+
+    by_name, body = names({"sort": "name", "q": "climate"})
+    assert by_name == sorted(by_name, key=str.lower) and len(by_name) > 1
+    assert 'aria-sort="ascending"' in body and "Fields, sorted by Field</caption>" in body
+    desc, body = names({"sort": "-name", "q": "climate"})
+    assert desc == by_name[::-1] and 'aria-sort="descending"' in body
+    # the headings keep the search and go back to page 1; an unknown sort falls back to Kind, the order the list opens on
+    assert 'href="?q=climate&amp;sort=kind"' in body
+    assert names({"sort": "nope", "q": "climate"})[0] == names({"q": "climate"})[0]
+    kinds, _ = names({"sort": "-kind", "q": "climate"})
+    assert len(kinds) == len(by_name)
+    # every page of a sorted list keeps the sort
+    body = client.get("/dictionary/", {"sort": "-group"}).content.decode()
+    assert "sort=-group&amp;page=2" in body
+
+
 def test_load_command(db):
     call_command("load_dictionary", str(CATALOG), "--label", "test catalog")
     assert CatalogVersion.objects.get().label == "test catalog"

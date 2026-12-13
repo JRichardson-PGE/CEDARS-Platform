@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from cedars.core import engine_docs
+from cedars.core import tables as table_sorting
 from cedars.services.accounts.service import AccessDenied
 
 from . import changes as changelog
@@ -25,8 +26,20 @@ def _version_or_404():
     return v
 
 
+# The field list's columns: any heading sorts every field the filters keep, before paging (blanks last either way); Kind is the
+# order the list opens on (kind, then group, then name, as before sorting).
+FIELD_COLUMNS = [
+    table_sorting.Column("name", "Field", field="name"),
+    table_sorting.Column("kind", "Kind", field=("kind", "group", "name")),
+    table_sorting.Column("group", "Group", field=("group", "name")),
+    table_sorting.Column("unit", "Unit", field=("unit", "name")),
+    table_sorting.Column("definition", "Definition", field=("definition", "name")),
+    table_sorting.Column("state", "State", field=("state", "retired_from", "name")),
+]
+
+
 def index(request):
-    """The public data dictionary: every field, searchable, with its attributes one click away."""
+    """The public data dictionary: every field, searchable, with its attributes one click away. Any column heading sorts it (?sort=)."""
     v = _version_or_404()
     q = request.GET.get("q", "").strip()
     kind = request.GET.get("kind", "")
@@ -48,7 +61,8 @@ def index(request):
         fields = fields.filter(state=Field.State.RETIRED)
     elif state != "all":  # in use, and those retiring later (retired fields stay, shown on request)
         fields = fields.exclude(state=Field.State.RETIRED, retired_from__lte=timezone.localdate())
-    page = Paginator(fields.order_by("kind", "group", "name"), 100).get_page(request.GET.get("page"))
+    sort = table_sorting.sorting(request.GET, FIELD_COLUMNS, "kind", drop=("page",))
+    page = Paginator(fields.order_by(*sort.ordering(FIELD_COLUMNS)), 100).get_page(request.GET.get("page"))
     tables = sorted({(u.module, u.table) for u in Usage.objects.filter(field__version=v)})
     query = request.GET.copy()
     query.pop("page", None)
@@ -58,6 +72,7 @@ def index(request):
         {
             "catalog": v,
             "page": page,
+            "sort": sort,
             "q": q,
             "kind": kind,
             "kinds": Field.Kind.choices,

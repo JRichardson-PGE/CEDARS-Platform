@@ -22,8 +22,8 @@
 {% pager page query=query label="Field pages" where="above" %}
 <div class="hscroll" tabindex="0" role="region" aria-label="Fields">
 <table class="list">
-  <caption class="sr-only">Fields, by kind and group</caption>
-  <thead><tr><th scope="col">Field</th><th scope="col">Kind</th><th scope="col">Group</th><th scope="col">Unit</th><th scope="col">Definition</th><th scope="col">State</th></tr></thead>
+  <caption class="sr-only">Fields, {{ sort.words }}</caption>
+  <thead><tr>{% for h in sort.head %}{% include "ui/sort_th.html" %}{% endfor %}</tr></thead>
   <tbody>
   {% for f in page %}
   <tr><th scope="row"><a href="{% url 'dictionary:field' f.name %}">{{ f.name }}</a>{% for a in f.aliases.all %}<br><span class="small muted">also {{ a.name }}</span>{% endfor %}</th>
