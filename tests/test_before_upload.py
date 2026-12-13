@@ -75,4 +75,4 @@ def test_the_dictionary_lists_an_upload_tables_fields(client):
     page = client.get("/dictionary/", {"table": "calculations.ProgramCost"}).content.decode()
     assert 'href="/dictionary/fields/PrgID/"' in page or "PrgID" in page
     assert "NumUnits" not in page.split("<h2>Fields</h2>", 1)[1].split("</table>", 1)[0]  # a Measure field, not ProgramCost's
-    assert '<option value="calculations.ProgramCost" selected>' in page
+    assert '<option value="Calculation run, ProgramCost" selected>' in page

@@ -100,7 +100,7 @@ A retired code stays in the list with the last claim year it is accepted for.</p
   </form>
   {% else %}
   <p>For CPUC system administrators: retire this field after a usage, audience and regulatory review. It stays in the dictionary, marked retired.</p>
-  <p class="actions"><a class="button" href="{% url 'dictionary:retire' f.name %}">Review and retire {{ f.name }}</a></p>
+  <p class="actions"><a class="button" href="{% url 'dictionary:retire' f.name %}">Review and retire<span class="sr-only"> {{ f.name }}</span></a></p>
   {% endif %}
 </section>
 {% endif %}

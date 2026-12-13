@@ -3,33 +3,39 @@
 dictionary/index:
   title: The data dictionary
   guide:
-    - Every field CEDARS takes in or calculates, under its canonical name, with the names it is also known by (CET's and the E3
-      calculators' among them, which uploads may still use). Each field has its definition, type, unit and where it is used.
     - >-
-      It also describes the records the platform keeps besides the calculation files, column by column: the program registry, the
-      filing calendar, filings and their versions, budget lines and results, fund shifts, claims, monthly reports, publication
-      snapshots and holds, documents and studies, impact profiles, rules and release notes. Their names are module.Table.column, and
-      their kind is Platform record.
+      Every field CEDARS takes in, calculates or receives in a filing, listed once under its canonical name. Previously called gives
+      the older names it replaced (CET's and the E3 calculators' among them), which uploads still accept. Used in lists every place
+      the field appears: the calculation's tables and results, and each filing specification's tables.
     - >-
       The fields the filing specifications define beyond the engine's (every Claim, Site, Participant, infrastructure cost and monthly
       Commitments field, and the PII vault's fields) are here too, as kind Filed field, so every field filed or kept has one entry.
+    - >-
+      CPUC staff also see a second tab, Platform columns: the columns of the records the platform keeps (programs, the filing
+      calendar, filings, budgets, fund shifts, claims, monthly reports, publication, documents and more), named module.Table.column.
+      Where a column stores a field, Same as names it.
     - Download the whole catalog as CSV, or the upload templates for each kind of filing.
   how:
     - Search by any name a field is known by, or by words in its definition.
+    - Choose a Kind, a Group or a place under Used in, then Apply; select a column heading to sort by it, and again to reverse it.
     - Download the catalog (CSV) or the name crosswalk (CSV), or open the value lists or the change log.
-    - Choose Kind, Platform records, and a Platform table to see one table's columns.
     - Retired fields are not shown at first; choose State, Retired (or All) to see them.
+    - "CPUC staff: choose Platform columns, and a Platform table to see one table's columns."
   see: published-data
   tour:
     - target: main p.actions
       title: Downloads and value lists
       text: The catalog and the name crosswalk as CSV, the value lists the rules check codes against, and every version's changes.
+    - target: main nav.subnav
+      title: Fields and platform columns
+      text: The fields people file or read, and, for CPUC staff, the platform's own columns.
+      optional: true
     - target: main form.filters
-      title: Search
-      text: Search names and definitions, and narrow to inputs, outputs, filed fields or platform records, one platform table, or retired fields, then choose Apply.
+      title: Search and filter
+      text: Search names, older names and definitions, and narrow by kind, group, where a field is used, or retired fields, then choose Apply.
     - target: main table.list
       title: Fields
-      text: Each field by kind and group. Select a name for its full entry.
+      text: Each field once, with its older names and the places it is used. Select a column heading to sort; select a name for its full entry.
     - heading: Upload templates
       title: Upload templates
       text: The templates for each filing's tables, with every column in order.
@@ -43,10 +49,10 @@ dictionary/field:
       A retired field says from when and why, with the usage, audience and regulatory reviews behind it. Its history lists each
       dictionary version that changed it, and the register entries that require it are linked.
     - >-
-      A platform record's column says which table it is in and what the table holds, and lists the codes it may hold when it has a
-      fixed set. Where it keeps the same value as an engine or filed field, "Same as" links that field, and that field's page lists
-      the columns that keep it under "Stored in": the names differ because one is where the platform stores the value and the other
-      is the file column it came from.
+      A platform record's column (CPUC staff only) says which table it is in and what the table holds, and lists the codes it may hold
+      when it has a fixed set. Where it keeps the same value as an engine or filed field, "Same as" links that field, and for CPUC
+      staff that field's page lists the columns that keep it under "Stored in": the names differ because one is where the platform
+      stores the value and the other is the file column it came from.
     - >-
       A filed field is one a filing specification defines that the engine does not use (a Claim, Site, Participant, infrastructure
       cost or monthly Commitments field, or a field kept in the PII vault); its source names the specification and the tables that

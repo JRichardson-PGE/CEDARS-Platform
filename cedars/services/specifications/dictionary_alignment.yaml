@@ -1,0 +1,82 @@
+# What specification_align_dictionary sets in a new draft of each filing specification, beyond taking the data dictionary's definition
+# for every field the engine defines (alignment.py). Keys are table names, then field names; each field may set its definition, unit,
+# type or guidance. A field another table also has is named in each.
+
+types:
+  # one type for the period fields everywhere (the modules read the same text; the type checks it more closely)
+  PrgYear: integer
+  ClaimYearQuarter: year_quarter
+
+# the engine field's sentence in this table that says its role here (its key, what it must match), kept as guidance after the
+# dictionary's definition; a sentence that is wrong is replaced here
+table_notes:
+  ProgramCost:
+    PrgYear: The ProgramCost primary key is PrgID and PrgYear in combination.
+  Participant:
+    PrgYear: The Participant primary key is PrgID, PrgYear, ParticipantType and SiteID in combination.
+    PrgID: The Participant primary key is PrgID, PrgYear, ParticipantType and SiteID in combination.
+
+fields:
+  Claim:
+    TotalFirstYearGrosskWh: {unit: kWh, guidance: "Reported by the PA. The calculation gives its own value as FirstYearGrossKWh."}
+    TotalFirstYearGrosskW: {unit: kW, guidance: "Reported by the PA. The calculation gives its own value as FirstYearGrossKW."}
+    TotalFirstYearGrossTherm: {unit: Therm, guidance: "Reported by the PA. The calculation gives its own value as FirstYearGrossThm."}
+    TotalFirstYearNetkWh: {unit: kWh, guidance: "Reported by the PA. The calculation gives its own value as FirstYearNetKWh."}
+    TotalFirstYearNetkW: {unit: kW, guidance: "Reported by the PA. The calculation gives its own value as FirstYearNetKW."}
+    TotalFirstYearNetTherm: {unit: Therm, guidance: "Reported by the PA. The calculation gives its own value as FirstYearNetThm."}
+    TotalLifecycleGrosskWh: {unit: kWh, guidance: "Reported by the PA. The calculation gives its own value as LifecycleGrossKWh."}
+    TotalLifecycleGrosskW: {unit: kW, guidance: "Reported by the PA."}
+    TotalLifecycleGrossTherm: {unit: Therm, guidance: "Reported by the PA. The calculation gives its own value as LifecycleGrossThm."}
+    TotalLifecycleNetkWh: {unit: kWh, guidance: "Reported by the PA. The calculation gives its own value as LifecycleNetKWh."}
+    TotalLifecycleNetkW: {unit: kW, guidance: "Reported by the PA."}
+    TotalLifecycleNetTherm: {unit: Therm, guidance: "Reported by the PA. The calculation gives its own value as LifecycleNetThm."}
+    TotalGrossIncentive: {unit: Dollars}
+    TotalGrossMeasureCost: {unit: Dollars}
+    TotalGrossMeasureCost_ER: {unit: Dollars}
+    TotalCustomerInfrastructureCosts: {unit: Dollars}
+    InstalledNumUnits: {unit: Units of InstalledNormUnit}
+    PartialPaymentPercent: {unit: Percent}
+    WaterGallons: {unit: Gallons}
+  InfrastructureCost:
+    GasPipeCappingCost: {unit: Dollars}
+    OtherInfraEquipCost: {unit: Dollars}
+    OtherInfraLaborCost: {unit: Dollars}
+    OutletEquipCost: {unit: Dollars}
+    OutletLaborCost: {unit: Dollars}
+    PanelEquipCost: {unit: Dollars}
+    PanelLaborCost: {unit: Dollars}
+    TotalCost: {unit: Dollars}
+    TotalInfraEquipCost: {unit: Dollars}
+    TotalInfraLaborCost: {unit: Dollars}
+    TotalNonEEDollars: {unit: Dollars}
+    WiringEquipCost: {unit: Dollars}
+    WiringLaborCost: {unit: Dollars}
+  Commitments:
+    PriorCommittedFundsBalance: {unit: Dollars}
+    PriorYTDCommittedExpenditures: {unit: Dollars}
+    YTDCommittedFunds: {unit: Dollars}
+    YTDCommittedGrosskWh: {unit: kWh, guidance: "Reported by the PA; savings committed, not yet claimed."}
+    YTDCommittedGrosskW: {unit: kW, guidance: "Reported by the PA; savings committed, not yet claimed."}
+    YTDCommittedGrossTherm: {unit: Therm, guidance: "Reported by the PA; savings committed, not yet claimed."}
+    YTDCommittedNetkWh: {unit: kWh, guidance: "Reported by the PA; savings committed, not yet claimed."}
+    YTDCommittedNetkW: {unit: kW, guidance: "Reported by the PA; savings committed, not yet claimed."}
+    YTDCommittedNetTherm: {unit: Therm, guidance: "Reported by the PA; savings committed, not yet claimed."}
+  PII_Contact:
+    ContactName: {definition: "The contact's full name."}
+    ContactEmail: {definition: "The contact's email address."}
+    ContactType: {definition: "The contact's role for the claim, such as customer, contractor or property owner."}
+    ContactPhoneNumber: {definition: "The contact's main phone number."}
+    ContactPhoneExtension: {definition: "The extension of the contact's main phone number, if any."}
+    ContactPhoneType: {definition: "The kind of phone the main number is, such as mobile, work or home."}
+    ContactPhoneNumberAlt: {definition: "Another phone number for the contact."}
+    ContactPhoneExtensionAlt: {definition: "The extension of the other phone number, if any."}
+    ContactPhoneTypeAlt: {definition: "The kind of phone the other number is, such as mobile, work or home."}
+  PII_Site:
+    BusinessName: {definition: "The name of the business at the site, for a nonresidential site."}
+    ServiceAccountName: {definition: "The name on the site's utility service account."}
+    SiteAddress: {definition: "The site's street address, without the unit number."}
+    SiteUnitNumber: {definition: "The unit, suite or apartment number at the site address, if any."}
+    CensusTract: {definition: "The census tract the site is in, as its 11-digit FIPS code."}
+    ElectricServiceAccountID: {definition: "The site's electric utility service account number."}
+    GasServiceAccountID: {definition: "The site's gas utility service account number."}
+    SchoolIdentifier: {definition: "The California Department of Education school code (CDS code) of a school site."}

@@ -471,7 +471,7 @@ def programs(q: str) -> Part:
     return _part("programs", "Programs", hits, f"{url}?{urlencode({'q': q})}", "See every match in the program catalog", "Program")
 
 
-def fields(q: str) -> Part:
+def fields(q: str, user=None) -> Part:
     """The data dictionary's search (dictionary.views.index): the query in a field's name, definition or another name; retired fields
     left out, as the dictionary leaves them out until asked."""
     from cedars.services.dictionary import service as dictionary
@@ -486,6 +486,10 @@ def fields(q: str) -> Part:
         .exclude(state=Field.State.RETIRED, retired_from__lte=timezone.localdate())
         .distinct()
     )
+    from cedars.services.dictionary.places import sees_columns
+
+    if not sees_columns(user):  # the platform's own columns are for CPUC staff, as on the dictionary's page
+        qs = qs.exclude(kind=Field.Kind.RECORD)
     total = qs.count()
     # the field the query names (by its name or another name, such as its CET name) first, then name matches, then the rest, by name
     shown = list(qs.filter(Q(name__iexact=q) | Q(aliases__name__iexact=q)).order_by("name")[:PER_PART])
@@ -546,7 +550,7 @@ def search(user, q: str) -> list[Part]:
         (HELP_ORDER, help_part(terms, q)),
         (GLOSSARY_ORDER, glossary(terms)),
         (PROGRAMS_ORDER, programs(q)),
-        (FIELDS_ORDER, fields(q)),
+        (FIELDS_ORDER, fields(q, user)),
         *_registered(user, q),
     ]
     parts = [p for _, p in sorted(ordered, key=lambda op: op[0])]
