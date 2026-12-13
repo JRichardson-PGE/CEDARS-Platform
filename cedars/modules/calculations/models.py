@@ -159,6 +159,12 @@ class Run(models.Model):
         return ((self.spec or {}).get("context") or {}).get("cost_tests") or {}
 
     @property
+    def retail_rates(self) -> list[dict]:
+        """The retail rate versions the run priced bills on (refdata.rates.pin: acc, utility, version, status), [] for none: the
+        engine's built-in rates."""
+        return ((self.spec or {}).get("context") or {}).get("rates") or []
+
+    @property
     def seconds(self) -> float | None:
         if self.started_at and self.finished_at:
             return (self.finished_at - self.started_at).total_seconds()

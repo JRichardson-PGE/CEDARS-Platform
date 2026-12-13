@@ -504,6 +504,14 @@ def load_engine_rates(acc_years_: list[int] | None = None) -> list[RateSetVersio
 # --- what a run uses
 
 
+def has_drafts(actor) -> bool:
+    """Whether the person keeps the rates of a utility that has a draft now (New run then offers its draft rates)."""
+    for org in utilities():
+        if sees_drafts(actor, org) and RateSetVersion.objects.filter(rate_set__organization=org, status=Status.DRAFT).exists():
+            return True
+    return False
+
+
 def for_run(acc_years_, *, organisation=None, drafts: bool = False, on: date | None = None) -> dict[tuple[int, str], RateSetVersion]:
     """{(ACC, utility code): version} for a run on these ACCs: each utility's version in force; with `drafts`, the newest draft of
     `organisation`'s own set instead of its version in force (analysis runs only)."""

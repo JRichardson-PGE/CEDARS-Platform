@@ -176,6 +176,10 @@
     lastCustom = r.custom;
     if (jobSet) say("The job has its own " + jobSet + ", so the run is priced on it. Filing checks are off and the run is " + r.name + ".");
   };
+  function ratesDraft() {
+    var box = document.getElementById("id_rates_draft");
+    return !!(box && box.checked);
+  }
   function changed(key) {
     var p = purposes[key];
     if (!p) return [];
@@ -201,6 +205,7 @@
       optionText("filing_validation"),
       useJob ? "The job's own " + jobSet + " (analysis only)" : optionText("cost_test"),
       statewide,
+      ratesDraft() ? "Your utility's newest draft; the other utilities' published rates" : "Each utility's published rates for the run's ACC",
     ];
     rows.forEach(function (t, i) {
       var dd = document.querySelector('#uses-rows [data-uses="' + i + '"]');
