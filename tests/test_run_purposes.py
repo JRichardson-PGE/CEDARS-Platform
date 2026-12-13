@@ -1,20 +1,21 @@
-"""Run purposes: the standard runs CPUC system administrators keep on Reference data (versions, never edits), the starting list, and
-a run (from the API for now) that names a purpose: the purpose fills in what the call leaves out, and a field the call changes makes the
-run Custom, recorded on the run, its job spec, its audit event and its page."""
+"""Run purposes: the standard runs CPUC system administrators keep on Reference data (versions, never edits), the platform starting
+with none, and a run (from the API for now) that names a purpose: the purpose fills in what the call leaves out, and a field the call
+changes makes the run Custom, recorded on the run, its job spec, its audit event and its page."""
 
 import pytest
 from django.test import Client
 
 from cedars.modules.calculations import purposes
-from cedars.modules.calculations.models import Run, RunPurpose
+from cedars.modules.calculations.models import Run, RunPurpose, RunPurposeVersion
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.audit.models import AuditEvent
 
 from .conftest import page_only, sign_in
+from .purpose_seed import example_purposes  # noqa: F401 - fixture
 from .test_calculations import analyst, job_zip, release, worker  # noqa: F401 - fixtures
 from .test_calculations_api import bearer, key  # noqa: F401 - fixtures
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("example_purposes")]
 
 NO_SW = {"allocate_statewide": False}
 CLAIMS_2026 = "2026-claims"
@@ -33,20 +34,38 @@ def add(admin, short="test-analysis", kind="analysis", deadline=None, **settings
     )
 
 
-def test_the_starting_purposes_follow_the_engines_filing_table():
-    got = {p.key: purposes.full(p.current.settings) for p in RunPurpose.objects.all()}
-    assert list(got) == [
-        "2025-claims",
-        "2026-claims",
-        "2027-claims",
-        "2028-2035-application",
-        "true-up-advice-letter-september-2027",
-    ]
-    assert [got[k]["acc_version"] for k in got] == ["2022", "2024", "2024", "2024", "2026"]
-    assert got["2026-claims"]["market_effects"] == 0.05 and got["2026-claims"]["filing_validation"] == "claims"
-    assert got["2028-2035-application"]["market_effects"] == 0.0
-    assert got["2028-2035-application"]["filing_validation"] == "budget_filing"
-    assert all(s["allocate_statewide"] and s["calculation"] == "recet" and s["base_year"] is None for s in got.values())
+def test_the_platform_starts_with_no_purposes_and_keeps_any_a_run_used(cpuc_admin, analyst):  # noqa: F811
+    """Calculations migration 0014 removes the five purposes an earlier release started with: a CPUC system administrator sets up
+    the ones wanted. One a run has used stays for that run's record and is no longer offered; one an administrator changed stays."""
+    import importlib
+    from datetime import date, timedelta
+
+    from django.apps import apps
+
+    migration = importlib.import_module("cedars.modules.calculations.migrations.0014_no_starting_purposes")
+    used = RunPurpose.objects.get(key="2025-claims")
+    Run.objects.create(
+        owner=analyst, name="used", engine_release="x", acc_version="2022", input_hash="0" * 64, storage_prefix="p",
+        purpose_version=used.current,
+    )  # fmt: skip
+    changed = RunPurpose.objects.get(key=CLAIMS_2026)
+    purposes.change_purpose(cpuc_admin, changed, settings={**purposes.full(changed.current.settings), **NO_SW}, reason="ours")
+    mine = add(cpuc_admin)
+    migration.remove_starting(apps, None)
+    left = {p.key: p for p in RunPurpose.objects.all()}
+    assert sorted(left) == ["2025-claims", "2026-claims", mine.key]
+    assert left["2025-claims"].offered_until == date.today() - timedelta(days=1)
+    assert left["2026-claims"].offered_until is None and left[mine.key].offered_until is None
+    assert {p.key for p in purposes.offered()} == {"2026-claims", mine.key}
+
+
+def test_new_run_works_with_no_purposes(analyst, release):  # noqa: F811
+    RunPurposeVersion.objects.all().delete()
+    RunPurpose.objects.all().delete()
+    c = Client()
+    sign_in(c, analyst)
+    r = c.get("/calculations/new/")
+    assert r.status_code == 200 and "Custom" in r.content.decode()
 
 
 def test_only_a_system_administrator_adds_or_changes_a_purpose(cpuc_admin, analyst, release):  # noqa: F811
