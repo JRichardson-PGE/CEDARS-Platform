@@ -785,6 +785,9 @@ set up or moved (`current`, `coming`, `moving.choices` and `readable_versions` l
 for a year, `calculation_of(version)` gives the calculation that prices a filing on a version ("recet" for every other version), and the
 specifications page lists them apart. A draft copied from one keeps its years and calculation.
 
+A locked period field (PrgYear, ClaimYearQuarter) may take its period's own type (whole number, year and quarter) in a draft:
+the module reads the same text and the type checks it more closely (`editor.PERIOD_TYPES`). Every other locked field keeps its type.
+
 **Renaming a field** (`editor.rename_field`): a field that is not locked keeps its place and attributes under a new name, recorded as
 `SpecField.renamed_from` (migration 0004); the old name joins its other accepted names, so a file in the old layout still uploads, and
 the draft rule set's rules that name it are rewritten (`rules.rename_field`, `rules.renamed_test`: the rule's field, the names in its
@@ -1959,6 +1962,7 @@ One-off and administrative commands:
 | `stage_legacy_sources`, `load_legacy_filings`, `load_legacy_claims`, `snapshot_legacy` | Stages legacy CEDARS downloads, loads them as imported versions, snapshots them |
 | `specification_historic` | Writes legacy CEDARS' download layouts as historic specification versions' documents (`--write`), or checks the stored ones still match the crosswalk |
 | `specification_legacy_corrections` | Writes the legacy correction versions' documents (`--write`), or checks the stored ones still match the generator |
+| `specification_align_dictionary` | Opens a draft of each filing specification (claims, budget filing, monthly) that takes the data dictionary's definition for every engine field (a sentence on its role in the table kept as guidance), one type for PrgYear (whole number) and ClaimYearQuarter (year and quarter), and the PII definitions, units and guidance in `specifications/dictionary_alignment.yaml` (`specifications/alignment.py`); `--dry-run` lists the changes. Nothing is published: a CPUC administrator reviews and publishes each draft |
 | `dashboard_parity` | Checks the query layer against CEDARS' published totals |
 | `documents_import_pda`, `documents_import_psr`, `documents_import_cedars` | Migrates the PDA, PSR and CEDARS' own documents |
 | `snapshot_published`, `rescan_publication_holds` | Repairs a failed snapshot copy; scans held snapshots again |
