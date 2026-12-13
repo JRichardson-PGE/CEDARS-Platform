@@ -148,6 +148,7 @@ go together share a cell (.field-cell: a box and the option it turns on). See do
     <div class="field-cell">
     {{ form.include_societal.as_field_group }}
     {{ form.components.as_field_group }}
+    {% if "rates_draft" in form.fields %}{{ form.rates_draft.as_field_group }}{% endif %}
     </div>
     </div>
     {% if cost_test_sets %}

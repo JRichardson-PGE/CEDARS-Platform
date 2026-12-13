@@ -5,7 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from cedars.core import uploads
 from cedars.services.accounts.service import AccessDenied
-from cedars.services.refdata import builder
+from cedars.services.refdata import builder, rates
 from cedars.services.refdata.models import CostTestBuild, PackVersion
 from cedars.services.registry.models import AllocationVersion
 from cedars.services.submissions.models import Deadline
@@ -214,6 +214,12 @@ class NewRunForm(forms.Form):
         help_text="Leave out the records with a format problem (a value of the wrong kind, a repeated CEInputID) and price the rest, "
         "instead of stopping the run. Each record left out is listed, with its problem, in a file on the run's page",
     )
+    rates_draft = forms.BooleanField(
+        label="Price bills on my utility's draft retail rates",
+        required=False,
+        help_text="Your utility's newest draft on Reference data, Retail rates, in place of its published rates; other utilities keep "
+        "theirs. For analysis runs only: not with filing checks or Priced for",
+    )
     apply_exclude_from_ce = forms.BooleanField(
         label="Leave Exclude_From_CE programs out of the portfolio summary",
         required=False,
@@ -266,6 +272,8 @@ class NewRunForm(forms.Form):
             )
             self.fields["output_template"].queryset = output_templates.visible(user)
             self.fields["output_template"].initial = output_templates.default_for(user)
+        if user is None or not rates.has_drafts(user):  # offered only to a utility's rate keepers while it has a draft
+            del self.fields["rates_draft"]
         engines, accs = [], set()
         for r in releases:
             for calc in r.calculations:
@@ -363,9 +371,21 @@ class NewRunForm(forms.Form):
             ("Filing checks", self._words("filing_validation")),
             ("Cost-test set", "Your own set" if self.cost_test_build_or_file() else self._words("cost_test_set")),
             ("Statewide programs", statewide),
+            ("Retail rates", self.rates_words()),
         ]
         labels = [str(self.fields[f].label).removesuffix(" (optional)") for f in dict.fromkeys(changed)]
         return {"title": title, "rows": rows, "changed": labels, "custom": p is None or bool(changed)}
+
+    def rates_words(self) -> str:
+        """The "This run will use" box's retail rates (new_run.js says the same)."""
+        if "rates_draft" in self.fields and self._checked("rates_draft"):
+            return "Your utility's newest draft; the other utilities' published rates"
+        return "Each utility's published rates for the run's ACC"
+
+    def _checked(self, name: str) -> bool:
+        if self.is_bound:
+            return self.data.get(name) not in (None, "", "off", "false")
+        return bool(self[name].value())
 
     def cost_test_build_or_file(self) -> bool:
         return bool(self.is_bound and self.data.get("cost_test_build"))
@@ -546,6 +566,7 @@ class NewRunForm(forms.Form):
             purpose_version=self.purpose_version,
             purpose_changes=tuple(self.purpose_changes),
             options_applied=tuple(getattr(self, "applied_options", ())),
+            rates_draft=bool(d.get("rates_draft")),
         )
 
     @staticmethod

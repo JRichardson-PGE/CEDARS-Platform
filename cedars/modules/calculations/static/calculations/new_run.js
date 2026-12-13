@@ -129,6 +129,10 @@
     var b = el("cost_test_build");
     return !!(b && b.value);
   }
+  function ratesDraft() {
+    var box = document.getElementById("id_rates_draft");
+    return !!(box && box.checked);
+  }
   function changed(key) {
     var p = purposes[key];
     if (!p) return [];
@@ -156,6 +160,7 @@
       optionText("filing_validation"),
       ownSet() ? "Your own set" : optionText("cost_test_set"),
       statewide,
+      ratesDraft() ? "Your utility's newest draft; the other utilities' published rates" : "Each utility's published rates for the run's ACC",
     ];
     rows.forEach(function (t, i) {
       var dd = document.querySelector('#uses-rows [data-uses="' + i + '"]');
