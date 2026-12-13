@@ -31,7 +31,7 @@ def _version_or_404():
 # kind, then group, then name; the Platform columns tab by table, then column.
 FIELD_COLUMNS = [
     table_sorting.Column("name", "Field", value=lambda f: f.name),
-    table_sorting.Column("former", "Previously called", value=lambda f: ", ".join(f.former)),
+    table_sorting.Column("former", "Previously called", value=lambda f: ", ".join(n for n, _ in f.former)),
     table_sorting.Column("kind", "Kind", value=lambda f: (f.kind, f.group.lower(), f.name.lower())),
     table_sorting.Column("group", "Group", value=lambda f: (f.group.lower(), f.name.lower())),
     table_sorting.Column("used", "Used in", numeric=True, descending_first=True, value=lambda f: len(f.places) or None),
@@ -85,12 +85,18 @@ def index(request):
     by_place = places_of.places(v) if view == "fields" else {}
     for f in rows:
         f.places = by_place.get(f.name, [])
-        f.former = [a.name for a in f.aliases.all()]
+        f.former = [(a.name, a.system) for a in f.aliases.all()]
     if place and view == "fields":
         rows = [f for f in rows if place in f.places]
+    # one row for each output family and, unless a table is chosen, each bookkeeping column many tables share
+    if view == "fields":
+        rows = places_of.output_families(rows)
+    elif not group:
+        rows = places_of.bookkeeping_columns(rows)
     columns = COLUMN_COLUMNS if view == "columns" else FIELD_COLUMNS
     sort = table_sorting.sorting(request.GET, columns, "group" if view == "columns" else "kind", drop=("page",))
     rows = sort.rows(rows, columns)
+    count = sum(len(r.members) if isinstance(r, places_of.Grouped) else 1 for r in rows)
     page = Paginator(rows, PER_PAGE).get_page(request.GET.get("page"))
     query = request.GET.copy()
     query.pop("page", None)
@@ -117,7 +123,8 @@ def index(request):
             "state": state,
             "tables": sorted({(u.module, u.table) for u in Usage.objects.filter(field__version=v)}),
             "query": query.urlencode(),
-            "total": len(rows),
+            "total": count,
+            "entries": len(rows),
             "field_count": Field.objects.filter(version=v).exclude(kind=Field.Kind.RECORD).count(),
             "column_count": Field.objects.filter(version=v, kind=Field.Kind.RECORD).count() if staff else 0,
             "today": timezone.localdate(),
@@ -193,7 +200,7 @@ def detail(request, name):
             "can_retire": changelog.can_retire(request.user),
             "doc_ref": engine_docs.reference(f.doc_link) if f.doc_link else None,
             "same_as": _same_as(f, v, staff),
-            "places": places_of.places(v).get(f.name, []) if f.kind != Field.Kind.RECORD else [],
+            "used_in": places_of.used_in(v, f) if f.kind != Field.Kind.RECORD else [],
         },
     )
 

@@ -317,6 +317,8 @@ table.data thead th a { color: inherit; display: inline-block; min-height: 24px;
 .doc-toc ul { margin: .2rem 0 .6rem; padding-left: 1.2rem; }
 .doc-toc li { margin: .3rem 0; }
 .doc-toc a { display: inline-block; min-height: 24px; overflow-wrap: anywhere; }   /* long file names (a_b_c_acc<version>) wrap at 320 px */
+ul.members { margin: .3rem 0 0; padding-left: 1.1rem; }
+ul.members a { display: inline-block; min-height: 24px; overflow-wrap: anywhere; }   /* a family's or a shared column's members, opened in a list row: 24 px targets (2.5.8) */
 /* Long reference pages (program fields, a specification version, built-in checks, the engine's documents): the contents sit in a
    column of their own beside the text on a wide screen and stay in view while it scrolls, below the sticky header. Narrower, they come
    first as before. .side-toc-only shows only in the side column (the engine documents keep their closed box above the text when narrow). */

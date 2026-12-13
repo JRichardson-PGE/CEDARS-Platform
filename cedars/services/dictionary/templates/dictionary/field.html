@@ -33,9 +33,28 @@
   {% if f.aliases.all %}<dt>Also accepted as</dt><dd>{% for a in f.aliases.all %}{{ a.name }} ({{ a.system }}){% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
   {% if same_as.stores %}<dt>Same as</dt><dd>{% for n, known in same_as.stores %}{% if known %}<a href="{% url 'dictionary:field' n %}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %} <span class="small">(the field this column stores)</span></dd>{% endif %}
   {% if same_as.stored_in %}<dt>Stored in</dt><dd>{% for n in same_as.stored_in %}<a href="{% url 'dictionary:field' n %}">{{ n }}</a>{% if not forloop.last %}, {% endif %}{% endfor %} <span class="small">(the platform's columns that keep this field)</span></dd>{% endif %}
-  {% if f.usages.all %}<dt>Used in</dt><dd>{% for u in f.usages.all %}{{ u.module|capfirst }} {{ u.table }}, column {{ u.position|add:1 }}{% if u.required %} (required){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</dd>{% endif %}
+  {% if f.usages.all and not used_in %}<dt>Used in</dt><dd>{% for u in f.usages.all %}{{ u.module|capfirst }} {{ u.table }}, column {{ u.position|add:1 }}{% if u.required %} (required){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</dd>{% endif %}
   {% if f.doc_link %}<dt>Calculation documentation</dt><dd>{% if doc_ref %}<a href="{{ doc_ref.href }}">{% if doc_ref.section %}{{ doc_ref.section }}, in {% endif %}the engine's {{ doc_ref.doc }}</a>{% else %}{{ f.doc_link }} in the engine's documents{% endif %}</dd>{% endif %}
 </dl>
+{% if used_in %}
+<section aria-labelledby="used-h">
+<h2 id="used-h">Used in</h2>
+<p>The base definition first, then each place this field is used, with its type and definition there. Notes say where a place words, types or names it differently, and whether it is required there.</p>
+<div class="hscroll" tabindex="0" role="region" aria-labelledby="used-h">
+<table class="list" id="used-in">
+  <caption class="sr-only">The base definition and every place {{ f.name }} is used, with the type and definition in each</caption>
+  <thead><tr><th scope="col">Place</th><th scope="col">Type</th><th scope="col">Definition there</th><th scope="col">Notes</th></tr></thead>
+  <tbody>
+  {% for p in used_in %}<tr{% if p.base %} class="base-row"{% endif %}><th scope="row">{% if p.base %}<strong>{{ p.place }}</strong>{% else %}{{ p.place }}{% endif %}</th>
+    <td>{{ p.data_type }}{% if p.unit %}, {{ p.unit }}{% endif %}</td>
+    <td>{% if p.definition %}{{ p.definition }}{% elif p.base %}No definition yet.{% else %}<span class="muted">Same as the base definition</span>{% endif %}</td>
+    <td>{% if p.base %}<span class="muted">(the definition the others are compared with)</span>{% elif p.notes %}{{ p.notes|join:"; " }}{% else %}None{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</section>
+{% endif %}
 {% if values %}
 <section aria-labelledby="values-h">
 <h2 id="values-h">Value list</h2>
