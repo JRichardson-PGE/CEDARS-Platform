@@ -1754,7 +1754,7 @@ factors, each of which covers its portion from its own programs (section 8.1). A
   these four run only when the version lists them) and CEDARS'
   claims rule set (the specification version's: CEDARS' own rules cover Measure and ProgramCost, and a version's rules may test any claim table).
 - Pricing: the year to date on the claim year's ACC (default: the ACC of the year's final budget filing, from the engine's table), with
-  the year's allocation version and cost-test set, `acc_purpose = claims`.
+  the year's allocation version and cost-test set; ReCET flags every record whose own ACCVersion is not that ACC.
 - Withdrawals keep the records and mark them; they leave pricing and totals. Corrections after the due date write a public
   `ChangeLetter`. `ClaimRecord` links claims (NMEC chains, population sites, SEM phases, projects).
 - **True-ups** are priced against the parent's profile as pinned when the parent was priced: the parent's run's profile library is read
@@ -1891,7 +1891,7 @@ What every run carries (`calculations/service.py create_run`, `jobspec.py`):
 | `cost_tests` or `settings.cost_test_set` | A published set by id, or a draft or custom set as the file itself |
 | `cet_outputs` | A CET run's outputs, for a parallel run's comparison |
 | `packs.files` | The reference-folder files of the pinned ACC and impact-profile packs, by SHA-256: the worker refuses a folder whose files differ |
-| `settings` | `acc_version` and the run options (`jobspec.SETTINGS`: filing checks, Priced for, SCT and emissions (always on from New run), market effects, First Year, output template, ACC comparison, components, combined 8,760 ...) |
+| `settings` | `acc_version` and the run options (`jobspec.SETTINGS`: filing checks, SCT and emissions (always on from New run), market effects, First Year, output template, ACC comparison, components, the combined 8,760 electric and monthly gas profiles ...) |
 | `context` | Platform run id, organization, input hash, pinned packs, cost-test set record, notes; echoed into the receipt |
 
 Every input is stored with its SHA-256 and the run's `input_hash` covers them, the settings, the release, the calculation, the ACC, the
@@ -1910,7 +1910,7 @@ ones the large lane; more than `CALCULATIONS_MAX_RECORDS` are refused before que
 | `services/rules/service.py`, `precheck.py` | `recet.filing_rules`, `recet.editor`, `recet.fieldnames`, `recet.pipeline.real_impact_profiles` | Running stored rule sets with the engine's own rule runner, so the platform, ReCET runs and the checker never disagree |
 | `services/dictionary/value_lists.py` | `recet.editor`, `recet.paths` | Handing the value lists in force to the engine |
 | `services/refdata/cost_tests.py`, `builder.py` | `recet.cost_test_sets` | Validating, describing and building cost-test sets; the builder files each validator message under its step and shows it beside the form field it names, in that field's label (`builder_forms.problem`) |
-| `calculations/service.py`, `claims/service.py` | `recet.versions` | The ACC tables (the claims ACC of a year, Priced for, which ACC applies) |
+| `calculations/service.py`, `claims/service.py` | `recet.versions` | The ACC tables (the claims ACC of a year, which ACC applies) |
 | `budgets/service.py`, `claims/service.py` | `recet.fieldnames` | Reading CET and older names as the canonical ones |
 | `calculations/input_templates.py`, `releases/limits.py` | `recet.templates`, `recet.outputs`, `recet.cost_test_sets`, `recet.editor` | New run's blank and example job templates and the Edit inputs row limit |
 
@@ -3068,7 +3068,7 @@ summarize. A pull request that builds part of a service or module updates its su
   pinned by SHA-256) for ReCET's own calculation on ReCET 0.1.114 or later (a CET replica prices on its release's tables), records
   `rates.pin` in the spec's context (`Run.retail_rates`, shown on the run page and kept with a filing's calculation), and takes the
   starter's draft only with `rates_draft` (New run's Advanced "Price bills on my utility's draft retail rates", offered to the
-  utility's rate keepers while it has a draft; the API's `rates_draft`), never with filing checks, Priced for or a filing.
+  utility's rate keepers while it has a draft; the API's `rates_draft`), never with filing checks or a filing.
 
 #### 17.2.11 Retention
 
@@ -3339,13 +3339,22 @@ summarize. A pull request that builds part of a service or module updates its su
     newest run's choice; Excel past `CALCULATIONS_EXCEL_MAX_MEASURES` (a listed limit) is written as CSV in zip files, switched by the
     page's script when the zip or workbook it reads is larger and again by `create_run`, which notes it on the run. The societal test
     and emissions are always on (no fields; the API's flags are accepted and ignored; a purpose no longer sets the societal test).
-    Advanced is two fieldsets: `#method` (engine, ACC, First Year, market effects, cost-test set, statewide allocation, Priced for,
-    price what passes) and `#outputs` (ACC comparison, filing checks, output template, Exclude_From_CE, combined 8,760, components
-    last). Statewide allocation is one field (`statewide`: "" not allocated, `recent`, or an allocation version's id) and the
+    Advanced is two fieldsets: `#method` (engine, ACC, First Year, market effects, cost-test set, statewide allocation, price
+    what passes) and `#outputs` (ACC comparison, filing checks, output template, the two combined profiles, components last). Statewide allocation is one field (`statewide`: "" not allocated, `recent`, or an allocation version's id) and the
     cost-test set one grouped field (`cost_test`: "" the set in force, `job` the job zip's own CostTests.yaml, `pack:<id>`,
     `build:<id>`), split back into the run's settings by `NewRunForm._split_choices`. A job zip with its own CostTests.yaml has it
-    chosen (`service.job_cost_tests`), which clears the filing checks and Priced for; another set chosen over it leaves the file out
+    chosen (`service.job_cost_tests`), which clears the filing checks; another set chosen over it leaves the file out
     (`RunRequest.use_job_cost_tests`) with a note. A filing purpose's page lists only published sets (`purposes_json["cost_tests"]`).
+  - Combined profiles and retired settings (Jake, 2026-12-13; ReCET 0.1.115): `portfolio_8760` is "" / `kwh` / `costs` and the new
+    `portfolio_gas_monthly` "" / `therms` / `costs` (forms `PROFILE_8760_CHOICES`, `PROFILE_GAS_CHOICES`; the API's `ProfileChoice`
+    takes true for the first kind). `service._check` normalizes them (`PROFILE_KINDS`); before `PROFILES_SINCE` (0.1.115) the 8,760 is
+    kWh only and sent as true, and the gas profile is refused (`SETTING_SINCE`); a replica takes neither. Priced for (`acc_purpose`),
+    Exclude_From_CE in the summary (`apply_exclude_from_ce`) and the profile's years (`profile_years`) are `RETIRED_SETTINGS`: a call,
+    RunOptions or rerun that sends them is accepted and they are dropped for one release (`IGNORED_OPTIONS` for RunOptions); a run
+    purpose's older `acc_purpose` is kept with its version and not used. ReCET now flags every record whose own ACCVersion is not the
+    run's ACC, and a filing's run is on the filing's ACC. Results' "Leave out Exclude_From_CE programs" (`results.excluded_programs`
+    from the run's own `programs.csv` input, `without_excluded` over the group sums and the measure rows; IOU-prefixed statewide IDs
+    included) applies to the tables, tiles, chart and CSV.
   - Run records (organization or own, settings, inputs by key and SHA-256, input hash, lane, job spec, progress, receipt). The job is a
     .zip of Measure.csv and ProgramCost.csv or ReCET's job workbook, told apart by its contents and handed to the worker as its `job_zip`
     or `workbook` input, a CET replica refusing a workbook's RunParameters, SWAllocation, GasProfilesMonthly and ElectricProfiles8760 sheets (their names before ReCET 0.1.111, GasProfiles and Profiles8760, still read: `jobfiles.SHEET_ALIASES`)
@@ -3387,8 +3396,8 @@ summarize. A pull request that builds part of a service or module updates its su
   the left, the template in file order with add, remove and reorder on the right, the Columns box kept in step; without scripts the box
   and tick boxes).
 - New run's engine options (an ACC comparison, whose second ACC's pack is pinned too and whose Results get a tab per ACC and one for the
-  engine's `comparison_summary` table; First Year, market effects, ACC components, the combined 8,760 and its years, Exclude_From_CE in
-  the summary, "Priced for" with each budget filing and the "Which ACC applies" table from the engine's `recet.versions`).
+  engine's `comparison_summary` table; First Year, market effects, ACC components, the combined 8,760 electric and monthly gas profiles,
+  and the "Which ACC applies" table from the engine's `recet.versions`).
 - Job API, Results, Compare, templates, Edit inputs and parallel runs follow.
 - Edit inputs offers and checks end uses from the impact-profile library pack in force (its catalog, as ReCET's editor does from its own
   library; `drafts.choices`), runs "Check with the engine" as a check-only run of the draft whose `preflight.json` cells are mapped back
@@ -3409,7 +3418,7 @@ summarize. A pull request that builds part of a service or module updates its su
 - Check jobs for the rules service (`dispatch.submit_check`, `check_one`, `run_check_local`, `BatchBackend.submit_check` and
   `sync_checks`; the local worker takes its release's check jobs before runs).
 - And an analysis run's own cost-test set file (`RunRequest.cost_tests_file`: `inputs.cost_tests` with its SHA-256, the context's set
-  marked custom; refused for a replica, a filing, filing checks, Priced for or beside a named set).
+  marked custom; refused for a replica, a filing, filing checks or beside a named set).
 
 #### 17.3.3 Impact profiles
 

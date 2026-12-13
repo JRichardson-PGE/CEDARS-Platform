@@ -26,9 +26,10 @@
   chosen for it, which makes the run Custom with no filing checks), <strong>Statewide programs</strong> (don't allocate, allocate with
   the most recent confirmed factors, or with one version) and price what passes. <strong>Settings that affect outputs</strong>: ReCET's
   own calculation can price the job on a second ACC (<strong>Compare with another ACC</strong>: Results then has a tab for each ACC and
-  one comparing them), the filing checks, the output template, the combined 8,760 electric load profile for the years you choose (a
-  list or a range, such as 2028-2035), and pricing each ACC component separately. <strong>Priced for</strong> flags records whose ACC
-  does not apply to their program year for claims or one named budget filing (any filing does not check the ACC); nothing is stopped.
+  one comparing them), the filing checks, the output template, the <strong>combined 8,760 electric profile</strong> and the
+  <strong>combined monthly gas profile</strong> (each for every year, one row per hour or month for each PA, in kWh or therms alone or
+  with their undiscounted avoided costs; both add time to the run), and pricing each ACC component separately. Records whose own
+  ACCVersion names an ACC other than the run's are flagged in the input check, never stopped (a filing's run is on the filing's ACC).
   A problem with the
   job's format stops a run, unless <strong>Price what passes</strong> is ticked: the records with one are then left out and listed,
   with their problems, in the run's left-out records file, and the rest are priced. Filing checks never stop a run. Every run started on New run is your own.</li>
@@ -36,7 +37,7 @@
   engine's log while it runs, then the input check (what stopped the run, what could not be priced and every other finding), its
   files, one at a time or all in one .zip, and its results.</li>
   <li>A run you leave unnamed is named after its job file (or draft) and its ACC. An analysis run may take a
-  cost-test set file of your own (CostTests.yaml in the zip), recorded with its SHA-256 (a filing, or a run with filing checks or <strong>Priced for</strong>, takes a published set). The run page explains its
+  cost-test set file of your own (CostTests.yaml in the zip), recorded with its SHA-256 (a filing, or a run with filing checks, takes a published set). The run page explains its
   totals and says when retention deletes the run.</li>
 </ol>
 <h2>Build a cost-test set</h2>
@@ -71,7 +72,10 @@ Only the CPUC registers a set for everyone and pins a set to a filing.</p>
   cost-test sets a run is pinned to.</li>
   <li>From a finished run's page, open its Results or compare it with another run. On both, <strong>Choose columns</strong> works as an
   output template does: columns you can add on the left (searched by name or definition), the columns shown on the right in the order the
-  table shows them, with buttons to add, remove and reorder them. Save the columns shown as a named view to pick again for any run.</li>
+  table shows them, with buttons to add, remove and reorder them. Save the columns shown as a named view to pick again for any run.
+  On Results, <strong>Leave out Exclude_From_CE programs</strong> takes the programs flagged Exclude_From_CE (in the program list the
+  run was priced with) out of every table, tile and download; the run's portfolio summary file always has a row without them and one
+  for them alone.</li>
   <li>From a finished run's page or its Results, <strong>Walk through a measure</strong> follows any one measure of the run through its
   cost-effectiveness calculation in ten steps: the energy it saves, for how long and at which hours, discounting, what the savings are
   worth, what the measure and its program cost, and each cost test's benefits, costs and ratio. Each step says what it does in plain

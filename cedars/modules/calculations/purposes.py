@@ -31,7 +31,8 @@ class Field:
 
 
 # What a purpose sets, with the value a purpose that does not name it takes. Every run prices the societal tests (Jake, 2026-12-13):
-# an earlier version's include_societal is kept with it and not used. "release" "" is the default engine release; "cost_test_set"
+# an earlier version's include_societal is kept with it and not used; so is its acc_purpose ("Priced for", retired the same day: every
+# record on an ACC other than the run's is flagged). "release" "" is the default engine release; "cost_test_set"
 # and "allocation_version" are ids (None: the set in force for the job's first program year; the most recent confirmed version).
 FIELDS = (
     Field("release", "Engine release", ""),
@@ -39,7 +40,6 @@ FIELDS = (
     Field("acc_version", "ACC", "2024"),
     Field("market_effects", "Market effects", 0.0),
     Field("base_year", "First Year", None),
-    Field("acc_purpose", "Priced for", ""),
     Field("filing_validation", "CEDARS filing checks", ""),
     Field("filing_year", "Filing year", None),
     Field("cost_test_set", "Cost-test set", None),
@@ -140,8 +140,6 @@ def value_words(key: str, value) -> str:
         return f"{float(value or 0):.0%}"
     if key == "base_year":
         return str(value) if value else "The earliest claim year in the job"
-    if key == "acc_purpose":
-        return dict(service.acc_purposes()).get(value or "", value)
     if key == "filing_validation":
         return service.FILING_CHECKS.get(value or "", value)
     if key == "filing_year":
@@ -182,8 +180,6 @@ def check(kind: str, settings: dict) -> dict:
         problems.append(f"{release} has no {st['acc_version']} ACC for ReCET's own calculation.")
     if float(st["market_effects"] or 0) not in service.MARKET_EFFECTS:
         problems.append("Market effects are 0% or 5%.")
-    if (st["acc_purpose"] or "") not in dict(service.acc_purposes()):
-        problems.append(f"{st['acc_purpose']} is not a filing the engine knows.")
     if (st["filing_validation"] or "") not in service.FILING_CHECKS:
         problems.append(f"{st['filing_validation']} are not filing checks.")
     if kind != RunPurpose.Kind.ANALYSIS and st["filing_validation"] not in ("", kind):

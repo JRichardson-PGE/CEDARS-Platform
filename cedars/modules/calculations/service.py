@@ -54,23 +54,22 @@ REPLICA_REFUSES = (
     "compare_with",
     "components",
     "portfolio_8760",
+    "portfolio_gas_monthly",
     "price_what_passes",
 )
 # Settings an older ReCET release does not know: the first release that takes each (its worker refuses an unknown setting).
-SETTING_SINCE = {"price_what_passes": "0.1.110"}
+SETTING_SINCE = {"price_what_passes": "0.1.110", "portfolio_gas_monthly": "0.1.115"}
 RATES_SINCE = "0.1.114"  # the first ReCET release that takes a run's retail rates (its rates_file)
+# The combined profiles' kinds (ReCET 0.1.115): before it the 8,760 profile was on (kWh) or off
+PROFILE_KINDS = {"portfolio_8760": ("kwh", "costs"), "portfolio_gas_monthly": ("therms", "costs")}
+PROFILES_SINCE = "0.1.115"
+# Settings no longer offered (Jake, 2026-12-13): a call, RunOptions or rerun that sends them is accepted and they are dropped, for one
+# release. Priced for (every record on an ACC other than the run's is flagged), Exclude_From_CE left out of the summary (the summary
+# always shows both; Results filters them) and the combined profile's years (every year).
+RETIRED_SETTINGS = ("acc_purpose", "apply_exclude_from_ce", "profile_years")
+# RunOptions' settings New run and the job API leave alone: the retired ones, and the two that are always on.
+IGNORED_OPTIONS = (*RETIRED_SETTINGS, "include_societal", "emissions")
 MARKET_EFFECTS = (0.0, 0.05)  # CET's Market Effects: none, or 5% of benefits and costs (ReCET RunConfig.market_effects)
-
-
-def acc_purposes() -> list[tuple[str, str]]:
-    """New run's "Priced for" choices: any filing, claims, or one budget filing, from the engine's filing table (recet.versions) when it
-    is installed here; any filing or claims otherwise."""
-    try:
-        from recet import versions
-    except ImportError:
-        return [("", "Any filing"), ("claims", "Claims")]
-    named = [(k, v) for k, v in versions.acc_purposes() if k not in ("", "claims")]
-    return [("", "Any filing"), ("claims", "Claims")] + named  # the platform's own words for these two (UAT 2, U10)
 
 
 def acc_table(releases) -> list[dict]:
@@ -400,15 +399,15 @@ def run_name(job_name: str, acc_version: str) -> str:
 
 def custom_cost_tests(req: RunRequest, st: dict, *, filing: bool) -> tuple[bytes, dict] | None:
     """The request's own cost-test set file and its header, checked (None when it has none). Refused for a replica, a filing, a run
-    with CEDARS filing checks or priced for a filing (each takes a published set), and beside a named set."""
+    with CEDARS filing checks (each takes a published set), and beside a named set."""
     if req.cost_tests_file is None:
         return None
     if req.calculation != RECET:
         raise AccessDenied("A CET replica prices on its release's own cost tests; a cost-test set file is for ReCET's own calculation.")
-    if filing or st.get("filing_validation") or st.get("acc_purpose"):
+    if filing or st.get("filing_validation"):
         raise AccessDenied(
-            "A cost-test set file of your own is for analysis runs only: a filing, or a run with CEDARS filing checks or priced for a "
-            "filing, takes a published cost-test set."
+            "A cost-test set file of your own is for analysis runs only: a filing, or a run with CEDARS filing checks, takes a "
+            "published cost-test set."
         )
     if req.cost_test_set is not None or st.get("cost_test_set"):
         raise AccessDenied("Choose a registered cost-test set or upload a file of your own, not both.")
@@ -443,10 +442,20 @@ def _check(req: RunRequest) -> dict:
         raise AccessDenied("A CET replica prices every record on one ACC; an ACC per record is ReCET's own calculation.")
     if req.output_format not in OUTPUT_FORMATS:
         raise AccessDenied(f"Output format {req.output_format} is not offered.")
-    st = {k: v for k, v in (req.settings or {}).items() if v not in (None, "")}
+    st = {k: v for k, v in (req.settings or {}).items() if v not in (None, "") and k not in RETIRED_SETTINGS}
     unknown = sorted(set(st) - set(jobspec.SETTINGS))
     if unknown:
         raise AccessDenied(f"Not run settings: {', '.join(unknown)}.")
+    for k, kinds in PROFILE_KINDS.items():
+        if k not in st:
+            continue
+        v = kinds[0] if st[k] is True else str(st[k]).strip().lower()
+        if v in ("false", "none"):
+            del st[k]
+            continue
+        if v not in kinds:
+            raise AccessDenied(f"{jobspec.SETTINGS[k]} is {' or '.join(kinds)}.")
+        st[k] = v
     if req.calculation != RECET:
         if req.cost_test_set is not None:
             st["cost_test_set"] = req.cost_test_set.label
@@ -471,8 +480,13 @@ def _check(req: RunRequest) -> dict:
         st["compare_with"] = other
     if st.get("market_effects") is not None and float(st["market_effects"]) not in MARKET_EFFECTS:
         raise AccessDenied("Market effects are 0% or 5%.")
-    if st.get("profile_years") and not st.get("portfolio_8760"):
-        raise AccessDenied("Years of the combined 8,760 profile apply only when the combined profile is asked for.")
+    if req.calculation == RECET and st.get("portfolio_8760") and not release_at_least(req.release.release, PROFILES_SINCE):
+        if st["portfolio_8760"] != "kwh":  # an older release makes the kWh profile only, by PA and climate zone
+            raise AccessDenied(
+                f"ReCET {req.release.release} makes the combined 8,760 profile in kWh only; choose ReCET {PROFILES_SINCE} or later for "
+                "its avoided costs."
+            )
+        st["portfolio_8760"] = True
     if st.get("filing_validation") and st["filing_validation"] not in FILING_CHECKS:
         raise AccessDenied(f"Filing checks {st['filing_validation']} are not offered.")
     if req.allocation_version is not None:
@@ -546,10 +560,10 @@ def run_rates(actor, req: RunRequest, st: dict, organisation, *, filing: bool) -
     """The retail rate versions a ReCET run prices bills on ({(ACC, utility): version}, refdata/rates.py): each utility's version in force
     for the run's ACC and the other ACCs its records name; with `rates_draft`, the starter's own utility's newest draft (analysis runs
     only). Empty for a CET replica (it prices on its release's own tables) and a release before RATES_SINCE: the engine's built-in rates."""
-    if req.rates_draft and (filing or st.get("filing_validation") or st.get("acc_purpose")):
+    if req.rates_draft and (filing or st.get("filing_validation")):
         raise AccessDenied(
-            "Draft retail rates are for analysis runs only: a filing, or a run with CEDARS filing checks or priced for a filing, uses "
-            "the published rates. Untick the draft rates, or choose Custom without filing checks or Priced for."
+            "Draft retail rates are for analysis runs only: a filing, or a run with CEDARS filing checks, uses the published rates. "
+            "Untick the draft rates, or choose Custom without filing checks."
         )
     if req.calculation != RECET or not release_at_least(req.release.release, RATES_SINCE):
         if req.rates_draft:
@@ -591,13 +605,13 @@ def record_acc_packs(req: RunRequest, *, filing: bool) -> list[PackVersion]:
 def cost_test_pack(req: RunRequest, st: dict, first_year: int | None, *, filing: bool) -> PackVersion | None:
     """The cost-test set a ReCET run is priced on (ReCET COST_TESTS.md): the pack the request names (by pack, or by
     its id in settings.cost_test_set), else the set in force for the job's first program year. A filing, or a run with CEDARS filing
-    checks or priced for a filing, takes a published set only (the engine refuses anything else for them); an analysis run may take a
+    checks, takes a published set only (the engine refuses anything else for them); an analysis run may take a
     draft. None when no set is registered: the engine's own default set is used, as for any kind with no pack. Takes cost_test_set out
     of `st`; create_run puts back the id it sends."""
     named = st.pop("cost_test_set", None)
     if req.calculation != RECET:
         return None
-    strict = filing or bool(st.get("filing_validation") or st.get("acc_purpose"))
+    strict = filing or bool(st.get("filing_validation"))
     pack = req.cost_test_set
     if pack is None and named:
         packs = PackVersion.objects.filter(kind=cost_tests.KIND, label=str(named).strip()).exclude(status=PackVersion.Status.WITHDRAWN)
@@ -611,7 +625,7 @@ def cost_test_pack(req: RunRequest, st: dict, first_year: int | None, *, filing:
         raise AccessDenied(f"{pack} is not a cost-test set.")
     ok, why = refdata.usable(pack, "filing" if strict else "analysis")
     if not ok:
-        raise AccessDenied(f"{why} A filing, or a run with CEDARS filing checks or priced for a filing, takes a published cost-test set.")
+        raise AccessDenied(f"{why} A filing, or a run with CEDARS filing checks, takes a published cost-test set.")
     return pack
 
 
@@ -775,10 +789,10 @@ def _create_run(
         )
     if acc_files:
         names = " and ".join(jobfiles.EXTRA[n][0].lower() for n in acc_files)
-        if submission_version is not None or st.get("filing_validation") or st.get("acc_purpose"):
+        if submission_version is not None or st.get("filing_validation"):
             raise AccessDenied(
-                f"The job zip's {names} are for analysis runs only: a filing, or a run with CEDARS filing checks or priced for a filing, "
-                "is priced on the adopted ACC. Take them out of the zip, or choose Custom without filing checks or Priced for."
+                f"The job zip's {names} are for analysis runs only: a filing, or a run with CEDARS filing checks, is priced on the "
+                "adopted ACC. Take them out of the zip, or choose Custom without filing checks."
             )
         if req.calculation != RECET:
             raise AccessDenied(
@@ -1113,6 +1127,7 @@ RUN_OPTIONS = (
     "emissions",
     "apply_exclude_from_ce",
     "portfolio_8760",
+    "portfolio_gas_monthly",
     "profile_years",
     "price_what_passes",
     "output_format",

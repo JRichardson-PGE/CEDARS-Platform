@@ -118,7 +118,7 @@ def test_a_draft_set_goes_as_its_file_and_only_for_analysis(analyst, pge, releas
     assert f["sha256"] == cost_tests.sha256(draft) and storage.store("uploads").get_bytes(f["key"]) == cost_tests.file_bytes(draft)
     assert run.spec["inputs"]["cost_tests"]["sha256"] == f["sha256"] and "cost_test_set" not in run.spec["settings"]
     assert run.cost_tests["status"] == "draft"
-    for settings in ({"acc_purpose": "claims"}, {"filing_validation": "claims"}):
+    for settings in ({"filing_validation": "claims"},):
         with pytest.raises(AccessDenied, match="published cost-test set"):
             service.create_run(analyst, pge, request(release, settings=settings, cost_test_set=draft), job_zip(tmp_path))
     # named by id: its published version wins over the draft

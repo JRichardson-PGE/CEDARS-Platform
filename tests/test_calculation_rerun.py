@@ -30,7 +30,7 @@ def web(analyst):
 
 def original(analyst, pge, release, tmp_path, org="pge"):
     files = {"RunParameters.csv": RUN_PARAMETERS, "GasProfiles.csv": GAS_PROFILES}
-    req = request(release, name="2028 claims", settings={"acc_purpose": "claims", "emissions": False})
+    req = request(release, name="2028 claims", settings={"filing_validation": "claims", "emissions": False})
     return service.create_run(analyst, pge if org == "pge" else None, req, job_zip(tmp_path, extra=files, name="orig.zip"))
 
 

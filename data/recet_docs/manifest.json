@@ -1,17 +1,17 @@
 {
   "engine": {
-    "version": "0.1.114",
-    "commit": "be07e1451e9df424917c981be3ded072a7c2098d"
+    "version": "0.1.115",
+    "commit": "e7aeaa13f831e40fa6889e53efed983af3bc8bff"
   },
   "documents": {
-    "INPUT_FORMATS.md": "dc6e10e861abc84507eaafb8910fec14a6d898ff1e067e580206d4449da52d4e",
-    "INPUT_FIELDS.md": "08972962e371966f7ba242eaaa89929f5a1c3b970a833c133d1840c413862d1b",
-    "OUTPUT_FIELDS.md": "6d17b00667bad09cf7738e9b8b175b4feec98ee9a000ba158c8d474d3dca6ac6",
-    "CALCULATIONS.md": "1bd39a101b49c3b61fab1b52005fed7c8dcb45586d60d2dabb5942a1d09751e3",
-    "COST_TESTS.md": "0feee33d17c812e50fb258743fe0766bacdd42e8aa1218edbf9008a2cd35ec94",
-    "USER_GUIDE.md": "6bb5e3b7cabc00b855e9c279c13dd2590b522d2f28b07b74cdf86e52a8e8b359",
-    "WORKER.md": "6bf0c043c4ad176cbb15abfd0f01c3c3d317c4a203a87ddc2f6b29222a5bcf20",
-    "ARCHITECTURE.md": "7701b806e254e5b4b794f9a72da6e139957e51d8b47868b1ab48c4c3326acc9f"
+    "INPUT_FORMATS.md": "af584da471ff8682e33869b71a073a5296b0bd07f1afa9c70f1a9137b6c3f50f",
+    "INPUT_FIELDS.md": "ba0744e69124d57a9a72d820a08a09c075648c453439a634ce83838930570ffe",
+    "OUTPUT_FIELDS.md": "d3c7dabbe47bcaeb40cf20240358430a3e25f9145dbb2500d37685e76df03cbb",
+    "CALCULATIONS.md": "9e466d611059aafb79031afd8fce2c702ea01f7bf1667489ea57ddccc28db71d",
+    "COST_TESTS.md": "2dce8cce07ff0dcf229910ab59e61746298fd314371ee83e4595e27bcdbf9ecc",
+    "USER_GUIDE.md": "0c0686169fa542e44ec5358d6af6b6c139967fed20c1e39465657aff6b2ace4a",
+    "WORKER.md": "0f6ccdb6d15ec5b90fe74b2d8428b3a507f9e4270f893389c93f9de09eb903a3",
+    "ARCHITECTURE.md": "d6f4846b47bebc5fa5e42f0951b90ffb03a30856e50163da50c3cbf137cb4149"
   },
   "diagrams": {
     "ARCHITECTURE-1.svg": {

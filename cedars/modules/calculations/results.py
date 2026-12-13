@@ -204,6 +204,69 @@ def acc_comparison(run: Run) -> dict | None:
     return {"columns": [str(c) for c in t.columns], "rows": rows, "file": key[len(prefix) :]}
 
 
+# The IOU prefixes statewide allocation puts before a statewide program's PrgID (ReCET: "<IOU>_" + PrgID).
+ALLOCATED_PREFIXES = ("PGE_", "SCE_", "SDGE_", "SCG_")
+
+
+@lru_cache(maxsize=64)
+def _excluded(run_pk: str, key: str) -> frozenset[str]:
+    import csv
+    import io
+
+    try:
+        src = storage.store("uploads").open(key)
+    except Exception:  # noqa: BLE001 - a run whose program table is gone: nothing to leave out
+        return frozenset()
+    try:
+        text = src.read().decode("utf-8-sig")
+    finally:
+        src.close()
+    yes = {"true", "1", "yes", "y", "t"}
+    return frozenset(
+        (r.get("PrgID") or "").strip()
+        for r in csv.DictReader(io.StringIO(text))
+        if str(r.get("Exclude_From_CE") or "").strip().lower() in yes and (r.get("PrgID") or "").strip()
+    )
+
+
+def excluded_programs(run: Run) -> frozenset[str]:
+    """The PrgIDs flagged Exclude_From_CE in the program table the run was priced with (its inputs' programs.csv, the registry's
+    programs as they stood when the run started). Empty for a run without one."""
+    key = ((run.inputs or {}).get("programs") or {}).get("key")
+    return _excluded(str(run.pk), key) if key else frozenset()
+
+
+def _is_excluded(prg, excluded: frozenset[str]) -> bool:
+    prg = str(prg)
+    if prg in excluded:
+        return True
+    return any(prg.startswith(p) and prg[len(p) :] in excluded for p in ALLOCATED_PREFIXES)
+
+
+def has_excluded(res, excluded: frozenset[str]) -> bool:
+    """Whether any of the run's measures belong to a program in `excluded`."""
+    return bool(excluded) and "_prg" in res.sums and bool(res.sums["_prg"].map(lambda p: _is_excluded(p, excluded)).any())
+
+
+def without_excluded(res, excluded: frozenset[str]):
+    """`res` with the measures of the programs in `excluded` left out (the Results page's "Leave out Exclude_From_CE programs"): a
+    RunResults over the other programs' group sums, whose measure level drops those programs' rows too."""
+    if not has_excluded(res, excluded):
+        return res
+    rv = engine()
+    keep = ~res.sums["_prg"].map(lambda p: _is_excluded(p, excluded))
+    out = rv.RunResults(res.sums[keep].reset_index(drop=True), frame=res.frame, path=res.path, cset=res.cset)
+    out.measure_source = res.measure_source
+    rows = out._measure_rows
+
+    def measure_rows(pa, cols, years=None):
+        f = rows(pa, cols, years)
+        return f[~f["PrgID"].map(lambda p: _is_excluded(p, excluded))] if "PrgID" in f else f
+
+    out._measure_rows = measure_rows
+    return out
+
+
 def with_measure_rows(run: Run, res):
     """`res` able to show the measure level: its measure-level parquet fetched (only for runs small enough to show it)."""
     if res.path is None and res.measure_source and res.measure_level_available():

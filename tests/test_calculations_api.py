@@ -165,6 +165,7 @@ def test_the_jobs_run_options_fill_in_what_the_call_leaves_out(key, release, tmp
         r = Client().post("/api/v1/calculations/runs", {"job": f, "name": "options", "emissions": "true"}, **bearer(key))
     assert r.status_code == 201, r.content
     run = Run.objects.get()
-    assert run.acc_version == "2026" and run.settings["portfolio_8760"] is True and run.settings["profile_years"] == [2028, 2029, 2030]
+    # an engine before 0.1.115 makes the 8,760 profile in kWh only (on/off); profile_years is retired and left alone
+    assert run.acc_version == "2026" and run.settings["portfolio_8760"] is True and "profile_years" not in run.settings
     assert run.settings["emissions"] is True  # the call's own value wins
-    assert "Settings from the job's RunOptions: acc_version, portfolio_8760, profile_years." in run.spec["context"]["notes"]
+    assert "Settings from the job's RunOptions: acc_version, portfolio_8760." in run.spec["context"]["notes"]

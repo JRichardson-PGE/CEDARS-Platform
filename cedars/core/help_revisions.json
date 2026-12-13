@@ -17,7 +17,7 @@
   },
   "guide:calculations": {
     "release": "0.2.0",
-    "sha256": "2ff18478773cb7070859f8840a2dbf4aa518fc7e687752bf118522723d7e25d9"
+    "sha256": "da7249d638debea91c8432b4fd7096c3f4b389a7034d94c8b0e11108eddb1f97"
   },
   "guide:claims": {
     "release": "0.2.0",
@@ -57,7 +57,7 @@
   },
   "guide:reference-data": {
     "release": "0.2.0",
-    "sha256": "381662cc4051dd128f277c68a2e1ceaeeee312ff9722999c80386289ddb0ee05"
+    "sha256": "3e2a191ecc06dd0711249b8aa4993a42be17f1b17cf6e3010872a3f07f183dd8"
   },
   "guide:releases": {
     "release": "0.2.0",
