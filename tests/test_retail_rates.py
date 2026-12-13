@@ -246,7 +246,9 @@ def test_an_analysis_run_may_use_its_own_utilitys_draft(v1, keeper, pge, release
     run = service.create_run(keeper, pge, _request(release_114, rates_draft=True), job_zip(tmp_path))
     assert {r["utility"]: (r["version"], r["status"]) for r in run.retail_rates}["PGE"] == (d.number, "draft")
     with pytest.raises(AccessDenied, match="analysis runs only"):
-        service.create_run(keeper, pge, _request(release_114, rates_draft=True, settings={"filing_validation": "claims"}), job_zip(tmp_path))
+        service.create_run(
+            keeper, pge, _request(release_114, rates_draft=True, settings={"filing_validation": "claims"}), job_zip(tmp_path)
+        )
     with pytest.raises(AccessDenied, match="keep its retail rates"):
         service.create_run(analyst, pge, _request(release_114, rates_draft=True), job_zip(tmp_path))
 
