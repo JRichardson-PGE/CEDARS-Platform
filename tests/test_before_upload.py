@@ -19,6 +19,8 @@ EXEMPT = {
     "modules/documents/templates/documents/study_form.html",
     "services/submissions/templates/submissions/_comments.html",
     "services/feedback/templates/feedback/form.html",
+    # New run: its intro links the same documents and its templates sit under the job file (Jake, 2026-12-12)
+    "modules/calculations/templates/calculations/new.html",
 }
 
 

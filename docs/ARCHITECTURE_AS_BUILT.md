@@ -1891,7 +1891,7 @@ ones the large lane; more than `CALCULATIONS_MAX_RECORDS` are refused before que
 | `services/refdata/cost_tests.py`, `builder.py` | `recet.cost_test_sets` | Validating, describing and building cost-test sets; the builder files each validator message under its step and shows it beside the form field it names, in that field's label (`builder_forms.problem`) |
 | `calculations/service.py`, `claims/service.py` | `recet.versions` | The ACC tables (the claims ACC of a year, Priced for, which ACC applies) |
 | `budgets/service.py`, `claims/service.py` | `recet.fieldnames` | Reading CET and older names as the canonical ones |
-| `calculations/input_templates.py`, `releases/limits.py` | `recet.templates`, `recet.editor` | Upload templates and the Edit inputs row limit |
+| `calculations/input_templates.py`, `releases/limits.py` | `recet.templates`, `recet.outputs`, `recet.cost_test_sets`, `recet.editor` | New run's blank and example job templates and the Edit inputs row limit |
 
 Without the engine installed those pages say so; the rest of the platform works.
 
@@ -3290,10 +3290,14 @@ summarize. A pull request that builds part of a service or module updates its su
     left_out_records file, and price the rest; a setting an older release lacks is refused before the run is queued
     (`service.SETTING_SINCE`, `release_at_least`). Every run started on New run, from a draft or as a rerun, and through the job API is its starter's own (no
     "Run for"; the API's `personal` is accepted and ignored), and a new draft is its maker's own: an organization sees only what goes
-    through the filing modules. Runs and drafts made for an organization before then keep their organization.
+    through the filing modules. Runs and drafts made for an organization before then keep their organization. The page (Jake,
+    2026-12-12) opens with a short intro linking the engine's input formats, input fields and the runs guide; Templates, right below the
+    job file, offers the job workbook and the job zip, each blank or as an example with made-up rows in every file
+    (`input_templates.py`: the engine's own templates, `recet.templates.write_template(..., example=...)`, plus the platform's RunOptions
+    and CETOutputs; one ACC, the newest ReCET offers); Start the run follows the basic settings, then "This run will use", then Advanced.
   - Run records (organization or own, settings, inputs by key and SHA-256, input hash, lane, job spec, progress, receipt). The job is a
     .zip of Measure.csv and ProgramCost.csv or ReCET's job workbook, told apart by its contents and handed to the worker as its `job_zip`
-    or `workbook` input, a CET replica refusing a workbook's RunParameters, SWAllocation, GasProfiles and Profiles8760 sheets
+    or `workbook` input, a CET replica refusing a workbook's RunParameters, SWAllocation, GasProfilesMonthly and ElectricProfiles8760 sheets (their names before ReCET 0.1.111, GasProfiles and Profiles8760, still read: `jobfiles.SHEET_ALIASES`)
     (`jobfiles.py`). ReCET's optional input files (run parameters, 8,760 electric profiles, gas monthly profiles) come in the zip, as
     workbook sheets or (the job API only) uploaded on their own (`jobfiles.OPTIONAL`), each its own worker input, the zip handed on with
     only Measure.csv and ProgramCost.csv. New run takes every optional file in the zip (Jake, 2026-12-12; `jobfiles.EXTRA`): its own

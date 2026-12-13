@@ -212,23 +212,64 @@ def test_edit_inputs_takes_a_zip_with_optional_files(tmp_path, analyst, pge):  #
     assert d.measure_count == 3
 
 
-def test_new_run_offers_the_engines_own_templates(tmp_path, analyst, release):  # noqa: F811
+def test_new_run_offers_each_template_blank_and_as_an_example(tmp_path, analyst, release):  # noqa: F811
+    """Jake, 2026-12-12: the job workbook and the job zip for the installed engine, each blank (header rows only) or as an example with
+    made-up rows in every file; the example's files are all ones a job takes, by their names."""
     pytest.importorskip("recet.templates", reason="the templates are the engine's own")
     from recet import templates
 
     c = Client()
     sign_in(c, analyst)
     page = c.get("/calculations/new/").content.decode()
-    assert "Templates to download" in page
-    for kind in ("workbook", "measure", "run-parameters", "profiles-8760", "profiles-gas"):
-        assert f"/calculations/input-templates/{kind}" in page
-    r = c.get("/calculations/input-templates/measure")
-    assert r.status_code == 200 and "template_Measure_header.csv" in r["Content-Disposition"]
-    assert b"".join(r.streaming_content).decode().split("\r\n")[0].split("|") == list(templates.MEASURE_COLUMNS)
-    r = c.get("/calculations/input-templates/run-parameters?acc=2024")
-    assert r.status_code == 200 and "template_2024_acc_run_parameters.csv" in r["Content-Disposition"]
-    assert b"".join(r.streaming_content).decode().startswith("PA,")
-    r = c.get("/calculations/input-templates/workbook?acc=2026")
-    assert r.status_code == 200 and b"".join(r.streaming_content)[:2] == b"PK"
-    assert c.get("/calculations/input-templates/sw-factors").status_code == 404  # the allocation version is every run's
-    assert c.get("/calculations/input-templates/workbook?acc=1999").status_code == 404
+    assert "Templates for ReCET" in page and "Runs started here are only visible to you." in page
+    for kind in ("workbook", "zip"):
+        assert f'href="/calculations/input-templates/{kind}"' in page and f'href="/calculations/input-templates/{kind}?example=1"' in page
+    for name in ("Measure.csv", "ElectricProfiles8760.csv", "GasProfilesMonthly.csv", "CostTests.yaml"):
+        assert name in page
+
+    def get(url):
+        r = c.get(url)
+        assert r.status_code == 200, url
+        return r, b"".join(r.streaming_content)
+
+    r, blank = get("/calculations/input-templates/zip")
+    assert "template_job.zip" in r["Content-Disposition"]
+    with zipfile.ZipFile(io.BytesIO(blank)) as z:
+        names = set(z.namelist())
+        assert z.read("Measure.csv").decode().split("\r\n")[0].split("|") == list(templates.MEASURE_COLUMNS)
+        assert z.read("Measure.csv").decode().strip().count("\n") == 0  # the header row only
+    assert names == {
+        "Measure.csv",
+        "ProgramCost.csv",
+        "RunParameters.csv",
+        "ElectricProfiles8760.csv",
+        "GasProfilesMonthly.csv",
+        "RunOptions.csv",
+        "CETOutputs.csv",
+        "ACCElectric.csv",
+        "ACCGas.csv",
+        "CostTests.yaml",
+    }
+    r, example = get("/calculations/input-templates/zip?example=1")
+    assert "example_job.zip" in r["Content-Disposition"]
+    runnable = tmp_path / "runnable.zip"  # the example without its analysis-only files, as the page says
+    with zipfile.ZipFile(io.BytesIO(example)) as z, zipfile.ZipFile(runnable, "w") as out:
+        for n in z.namelist():
+            if n not in ("ACCElectric.csv", "ACCGas.csv", "CostTests.yaml"):
+                out.writestr(n, z.read(n))
+    info = jobfiles.inspect(runnable)
+    assert info.records == len(templates.EXAMPLE_MEASURES) and info.programcost
+    assert set(info.optional) == {"run_parameters", "profiles_8760", "profiles_gas"}
+    assert set(info.extras) == {"cet_outputs", "run_options"}
+    assert jobfiles.run_options(runnable) == {"compare_with": "2024", "output_format": "xlsx"}
+    (tmp_path / "x").mkdir()
+    cet = jobfiles.extract_members(runnable, {"cet_outputs": info.extras["cet_outputs"]}, tmp_path / "x")["cet_outputs"]
+    jobfiles.check_cet_outputs(cet)
+    r, book = get("/calculations/input-templates/workbook?example=1")
+    (tmp_path / "example.xlsx").write_bytes(book)
+    info = jobfiles.inspect(tmp_path / "example.xlsx")
+    assert info.kind == jobfiles.WORKBOOK and info.records == len(templates.EXAMPLE_MEASURES)
+    assert set(info.sheets) == {"Measure", "ProgramCost", "RunParameters", "GasProfilesMonthly", "ElectricProfiles8760"}
+    assert jobfiles.run_options(tmp_path / "example.xlsx") == {"compare_with": "2024", "output_format": "xlsx"}
+    assert get("/calculations/input-templates/workbook")[1][:2] == b"PK"
+    assert c.get("/calculations/input-templates/measure").status_code == 404  # one workbook and one zip now

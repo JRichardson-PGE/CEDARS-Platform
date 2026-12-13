@@ -44,7 +44,7 @@ calculations/new:
       Every optional file goes in the job zip, found by its name: run parameters, 8,760 electric profiles and gas monthly profiles
       (also as sheets of the workbook), your own electric or gas avoided costs and cost-test set (analysis runs only), a CET run's outputs
       to compare with, and RunOptions (the run's settings as Setting,Value rows; a setting changed on the page wins over it, and it wins
-      over the purpose). Optional input files, under Advanced, lists the names. A name the zip cannot take is refused before anything
+      over the purpose). The templates under the job file list the names. A name the zip cannot take is refused before anything
       is queued, with the nearest name it does take. A job's own program metadata (Programs) and statewide
       factors (SWAllocation) are not used: the program registry and the allocation version take their place, and the run's page says
       so. A CET replica takes none of the optional files.
@@ -60,7 +60,10 @@ calculations/new:
       does not take and the settings RunOptions sets.
     - The i button beside an option's name explains it. Press it (or rest the mouse on it) to read the text; Escape or a click elsewhere
       closes it.
-    - Templates to download, at the top, gives the engine's own job workbook, Measure.csv header and optional-file templates.
+    - >-
+      Templates, right below the job file, gives the job workbook and the job zip for the installed engine, each blank (header rows
+      only) or as an example with a few rows of made-up data in every file, and lists which files are required and which are optional.
+    - The links at the top of the page open the engine's input formats, its input fields and the runs guide.
     - Check the inputs only runs the input check without pricing, to see the findings first.
     - The page opens on the purpose of your last run, or the first claims purpose. Advanced opens by itself when one of its settings
       needs fixing.
@@ -78,10 +81,6 @@ calculations/new:
     - Left blank, the run's name is the job file's (or draft's) name and its ACC. A large upload shows how much has been sent.
   see: calculations
   tour:
-    - target: "#input-templates"
-      title: Templates
-      text: The engine's own templates for the job workbook, Measure.csv and the optional input files.
-      optional: true
     - target: "#modebar"
       title: Basic or Advanced
       text: Basic shows the run purpose, the job and a name; Advanced shows every setting. The page remembers your choice.
@@ -90,6 +89,14 @@ calculations/new:
       text: >-
         The run purpose, the job's .zip or workbook and a name (left blank, the job file's name). The page says when no worker is running
         a release.
+    - target: "#input-templates"
+      title: Templates
+      text: >-
+        The job workbook and the job zip, each blank or as an example with made-up data in every file, and which files are optional.
+      optional: true
+    - target: "#new-run-form .actions"
+      title: Start the run
+      text: Start the run, or check the inputs only to see what the run would flag without pricing.
     - target: "#uses"
       title: This run will use
       text: >-
