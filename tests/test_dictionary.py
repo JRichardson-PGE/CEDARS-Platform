@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -75,8 +76,6 @@ def test_public_dictionary_pages(client, catalog):
 
 
 def test_any_column_sorts_the_field_list(client, catalog):
-    import re
-
     def names(query):
         body = client.get("/dictionary/", query).content.decode()
         return re.findall(r'<th scope="row"><a href="/dictionary/fields/[^"]+/">([^<]+)</a>', body), body
@@ -94,6 +93,25 @@ def test_any_column_sorts_the_field_list(client, catalog):
     # every page of a sorted list keeps the sort
     body = client.get("/dictionary/", {"sort": "-group"}).content.decode()
     assert "sort=-group&amp;page=2" in body
+
+
+def test_each_field_once_with_its_older_names_and_places(client, catalog):
+    from cedars.services.dictionary import places
+
+    used = places.places(catalog)
+    assert used["NumUnits"][0] == "Calculation run, Measure" and "Calculation run, results" in used["ElecBen"]
+    assert any(p.startswith("Quarterly claims") for p in used["PrgID"])  # and in each specification table that has it
+    page = client.get("/dictionary/", {"q": "E3ClimateZone"}).content.decode()  # found by the name it replaced, shown beside it
+    assert ">AC_Climate_Zone</a>" in page and "E3ClimateZone" in page and "Calculation run, Measure</li>" in page
+    # filter by place: only fields used there
+    body = client.get("/dictionary/", {"place": "Calculation run, ProgramCost", "sort": "name"}).content.decode()
+    assert ">PrgYear</a>" in body and ">NumUnits</a>" not in body.split("<h2>Fields</h2>", 1)[1]
+    assert '<option value="Calculation run, ProgramCost" selected>' in body
+    # sorting by Used in puts the most-used first
+    names = re.findall(
+        r'<th scope="row"><a href="/dictionary/fields/[^"]+/">([^<]+)</a>', client.get("/dictionary/", {"sort": "-used"}).content.decode()
+    )
+    assert len(used[names[0]]) == max(len(v) for v in used.values())
 
 
 def test_load_command(db):
