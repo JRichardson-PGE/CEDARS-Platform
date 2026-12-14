@@ -1820,13 +1820,15 @@ flowchart LR
   engine's.
 - Moving the pin means: change the commit, re-export the field catalog and the engine documents, run the tests; on a server, rebuild the
   wheel and the image, then load the new catalog with `load_dictionary`.
-- **Engine releases are data** (`EngineRelease`): a CPUC system administrator adds a release by its version number, with its worker
-  image and Batch job definition, the calculations it offers (`recet` and CET replicas such as `cet-25.1`) and the ACCs each
+- **Engine releases are data** (`EngineRelease`): a CPUC system administrator adds a release by its version number, with an optional
+  Batch job definition (blank: the server's), the calculations it offers (`recet` and CET replicas such as `cet-25.1`) and the ACCs each
   has, and makes one the default. Filings are priced with ReCET's own `recet` calculation, on the release their specification version
   names, else the default release; replicas are for analysis runs, except a legacy correction: its specification version names the CET
   replica of the year (`specifications.calculation_of`), and `price_submission` prices it on that replica, without the statewide
   allocation, cost-test set or supplied profiles a replica does not take (`create_run` refuses any other replica for a filing). A release an in-use specification version names cannot be retired. A local worker reports the release it runs (`Worker`), takes only that release's runs, and New run and the health page say when
-  a release has no live worker.
+  a release has no live worker. The page lists the releases offered for new runs and folds retired ones into a closed section;
+  `manage.py remove_engine_releases` takes retired ones off a demo or test site's list for good. The `image` and `notes` columns stay
+  on the model but the pages no longer ask for them (nothing ran on them).
 
 ### 10.2 The field dictionary
 
@@ -1973,6 +1975,7 @@ One-off and administrative commands:
 | `load_test_scripts` | Loads the test scripts file as a new version for Testing (`--label`); the scripts are data on the site, never in the repository; a version is never replaced |
 | `demo_account`, `seed_sandbox` | Test filers, a test CPUC administrator (`--cpuc`), a tester's account in the CPUC and every PA (`--super`) and demo organizations (sandbox and developer databases only) |
 | `load_dictionary` | Publishes a field catalog version from the engine's export |
+| `remove_engine_releases` | Demo and test sites only (refused when `CEDARS_ENVIRONMENT` is `prod`): takes retired engine releases off the list for good (`--yes`; without it, lists them), keeping any a specification version in use or a run purpose names, or with a run or check job not ended; runs keep naming a removed release by its number, and each removal is audited (`engine_release.removed`) |
 | `import_rules`, `check_file` | Imports CEDARS' claims or budget-filing rules from the pinned engine as a draft rule set; checks a file as the pre-upload checker does |
 | `import_programs`, `import_allocation`, `import_statewide_leads`, `follow_statewide` | Loads programs from a CEDARS Programs export, allocation factors, and statewide lead PAs from CEDARS' statewide programs download; links statewide programs' IDs to them |
 | `register_pack`, `record_tie_out`, `register_cost_tests`, `load_etrm_permutations`, `etrm_lookup_timings` | Registers reference-data packs and their tie-outs; loads eTRM permutations; times the eTRM lookup |
@@ -3306,10 +3309,10 @@ summarize. A pull request that builds part of a service or module updates its su
 `cedars.modules.calculations`, phase 2.
 
 - Built:
-  - Engine releases as data (CPUC page: release, worker image, Batch job definition, calculations and their ACCs, default, retire,
-    return to service). A release is named by its version number only and a new ReCET version is a release of its own, added with the
+  - Engine releases as data (CPUC page: release, calculations and their ACCs, each one closed line that opens to its ticks, the Batch
+    job definition under Advanced, default, retire, return to service, retired releases folded away; demo-only removal by command). A release is named by its version number only and a new ReCET version is a release of its own, added with the
     default's calculations filled in and optionally retiring the old default in the same step, so each run keeps naming the release it
-    ran on (`Run.engine_release`). Change edits a release's calculations, ACCs, image and job definition with a reason, never its number;
+    ran on (`Run.engine_release`). Change edits a release's calculations, ACCs and job definition with a reason, never its number;
     the Calculations box takes the codes `recet` / `cet-25.1` or the names the table shows.
   - Run purposes as data (Reference data, Run purposes, `purposes.py`): CPUC system administrators add and change the standard runs
     (none to start: migration 0014 removes the five migration 0010 added, keeping one a run used, no longer offered, and one an

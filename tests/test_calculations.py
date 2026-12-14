@@ -672,16 +672,88 @@ def test_a_release_is_changed_with_a_reason_and_keeps_its_number(signed_in, cpuc
     assert re.search(r'name="accs_0" value="2021" id="id_accs_0_\d+" checked', page)
     r = c.post(
         f"/calculations/engines/{release.pk}/",
-        {"calculations": "recet: 2024, 2026\ncet-24.3: 2022", "image": "worker:0.1.78", "reason": "2021 and 2022 packs withdrawn"},
+        {
+            "calculations": "recet: 2024, 2026\ncet-24.3: 2022",
+            "batch_job_definition": "recet-0-1-78",
+            "reason": "2021 and 2022 packs withdrawn",
+        },
     )
     assert r.status_code == 302
     release.refresh_from_db()
     assert release.release == "0.1.78" and release.accs == {"recet": ["2024", "2026"], "cet-24.3": ["2022"]}
-    assert release.image == "worker:0.1.78" and release.default
+    assert release.batch_job_definition == "recet-0-1-78" and release.default
     e = AuditEvent.objects.get(action="engine_release.changed", object_id=str(release.pk))
-    assert e.before["accs"]["recet"] == ["2021", "2022", "2024", "2026"] and e.after["image"] == "worker:0.1.78"
+    assert e.before["accs"]["recet"] == ["2021", "2022", "2024", "2026"] and e.after["batch_job_definition"] == "recet-0-1-78"
     with pytest.raises(AccessDenied, match="Say why"):
         service.change_release(cpuc_admin, release, calculations=["recet"], accs={"recet": ["2024"]})
+
+
+def test_the_release_form_is_compact(signed_in, cpuc_admin, release):
+    """Jake, 2026-12-13: each calculation is one closed line that opens to its ACC ticks; the worker image and notes (which nothing
+    used) are gone; the Batch job definition is under a closed Advanced section; the new release is made the default and retires the
+    old one unless unticked, and the reason is optional."""
+    c = signed_in(cpuc_admin)
+    page = c.get("/calculations/engines/").content.decode()
+    assert '<details class="calc-row">\n    <summary>ReCET: 2021, 2022, 2024, 2026</summary>' in page
+    assert "<summary>CET 25.1 replica: 2024, 2026</summary>" in page and "<summary>Add a calculation</summary>" in page
+    assert 'name="image"' not in page and 'name="notes"' not in page
+    assert '<details class="advanced-options">\n  <summary>Advanced: AWS Batch job definition</summary>' in page
+    assert re.search(r'<input type="checkbox" name="default"[^>]* checked', page)
+    assert re.search(r'<input type="checkbox" name="retire_previous"[^>]* checked', page)
+    rows = {"calc_0": "recet", "accs_0": ["2024", "2026"], "calc_1": "", "calc_2": ""}
+    r = c.post("/calculations/engines/", {"action": "add", "release": "0.1.92", "default": "on", "retire_previous": "on", **rows})
+    assert r.status_code == 302
+    assert service.default_release().release == "0.1.92"
+    release.refresh_from_db()
+    assert not release.active
+    # a row with an error starts open and says so
+    html = c.post(f"/calculations/engines/{release.pk}/", {"calc_0": "recet", "more_0": "next", "reason": "x"}).content.decode()
+    assert '<details class="calc-row" open>' in html and "Needs a fix" in html
+
+
+def test_retired_releases_are_folded_away(signed_in, cpuc_admin, release):
+    old = service.add_release(cpuc_admin, release="0.1.70", calculations=["recet"], accs={"recet": ["2024"]})
+    service.retire_release(cpuc_admin, old)
+    page = signed_in(cpuc_admin).get("/calculations/engines/").content.decode()
+    table, retired = page.split('<details class="advanced-options" id="retired-releases">', 1)
+    assert "ReCET 0.1.78" in table and "ReCET 0.1.70" not in table
+    assert "<summary>Retired releases (1)</summary>" in retired and "ReCET 0.1.70" in retired and "Return to service" in retired
+
+
+def test_retired_releases_are_removed_on_a_demo_site_only(cpuc_admin, analyst, pge, release, settings, tmp_path):
+    from django.core.management import CommandError, call_command
+
+    from cedars.modules.calculations.models import RunPurpose, RunPurposeVersion
+    from cedars.services.audit.models import AuditEvent
+
+    old = service.add_release(cpuc_admin, release="0.1.70", calculations=["recet"], accs={"recet": ["2024"]})
+    named = service.add_release(cpuc_admin, release="0.1.71", calculations=["recet"], accs={"recet": ["2024"]})
+    busy = service.add_release(cpuc_admin, release="0.1.72", calculations=["recet"], accs={"recet": ["2024"]})
+    run = service.create_run(analyst, pge, request(busy), job_zip(tmp_path))  # queued
+    for r in (old, named, busy):
+        service.retire_release(cpuc_admin, r)
+    p = RunPurpose.objects.create(key="old-claims", name="Old claims", kind="claims")
+    RunPurposeVersion.objects.create(purpose=p, number=1, settings={"release": "0.1.71"})
+    out = io.StringIO()
+    settings.ENVIRONMENT = "sandbox"
+    call_command("remove_engine_releases", stdout=out)
+    text = out.getvalue()
+    assert "Would remove ReCET 0.1.70." in text and "Nothing removed" in text
+    assert "Kept ReCET 0.1.71: the run purpose Old claims names it." in text
+    assert "Kept ReCET 0.1.72: 1 run on it has not ended." in text
+    assert EngineRelease.objects.filter(release="0.1.70").exists()
+    call_command("remove_engine_releases", "--yes", stdout=io.StringIO())
+    assert not EngineRelease.objects.filter(release="0.1.70").exists()
+    assert set(EngineRelease.objects.values_list("release", flat=True)) == {"0.1.78", "0.1.71", "0.1.72"}
+    e = AuditEvent.objects.get(action="engine_release.removed")
+    assert e.before["release"] == "0.1.70" and "clean-up" in e.reason
+    run.refresh_from_db()
+    assert run.engine_release == "0.1.72"
+    with pytest.raises(AccessDenied, match="it is not retired"):
+        service.remove_release(cpuc_admin, release)
+    settings.ENVIRONMENT = "prod"
+    with pytest.raises(CommandError, match="Not on production"):
+        call_command("remove_engine_releases", "--yes")
 
 
 def test_release_numbers_and_calculation_names():

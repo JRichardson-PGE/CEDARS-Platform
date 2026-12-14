@@ -702,6 +702,10 @@ fieldset.calc-rows { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.calc-rows > legend { font-weight: 600; padding: 0; }
 fieldset.calc-row { border: 1px solid var(--line); border-radius: var(--r-lg); padding: .5rem 1rem .75rem; margin: .6rem 0 0; min-width: 0; }
 fieldset.calc-row > legend { font-weight: 600; padding: 0 .3rem; }
+/* Each calculation of an engine release is one closed line that opens to its boxes (Engine releases, 2026-12-13). */
+details.calc-row { border-bottom: 1px solid var(--line); }
+details.calc-row > summary { cursor: pointer; min-height: 44px; display: list-item; padding: .65rem 0; font-weight: 600; box-sizing: border-box; }
+details.calc-row > fieldset.calc-row { border: 0; padding: 0 0 .75rem; margin: 0; }
 fieldset.calc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1rem; }   /* name and other years side by side when there is room */
 fieldset.calc-row > .field:has(fieldset) { grid-column: 1 / -1; order: 2; }   /* the ACC ticks below them, full width */
 fieldset.calc-row div[id^="id_accs_"] { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }   /* the ACC ticks on one line, wrapping */

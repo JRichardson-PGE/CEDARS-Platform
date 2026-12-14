@@ -615,9 +615,7 @@ def engines(request):
                     release=d["release"],
                     calculations=list(d["calculations"]),
                     accs=d["calculations"],
-                    image=d["image"],
                     batch_job_definition=d["batch_job_definition"],
-                    notes=d["notes"],
                     default=d["default"],
                     retire_previous=bool(d.get("retire_previous")),
                     reason=d["reason"],
@@ -643,19 +641,22 @@ def engines(request):
                 return redirect("calculations:engines")
         except AccessDenied as e:
             form.add_error(None, str(e))
+    rows = [
+        (
+            r,
+            [(service.calculation_label(c), ", ".join(service.accs_for(r, c))) for c in r.calculations],
+            _needs(service.missing_accs(r)) if r.active else "",
+            Run.objects.filter(engine_release=r.release).count(),
+        )
+        for r in EngineRelease.objects.all()
+    ]
+    # releases offered for new runs in the table; retired ones under a closed section of their own
     return render(
         request,
         "calculations/engines.html",
         {
-            "releases": [
-                (
-                    r,
-                    [(service.calculation_label(c), ", ".join(service.accs_for(r, c))) for c in r.calculations],
-                    _needs(service.missing_accs(r)) if r.active else "",
-                    Run.objects.filter(engine_release=r.release).count(),
-                )
-                for r in EngineRelease.objects.all()
-            ],
+            "releases": [row for row in rows if row[0].active],
+            "retired": [row for row in rows if not row[0].active],
             "form": form,
         },
     )
@@ -663,15 +664,13 @@ def engines(request):
 
 @login_required
 def engine_release(request, pk):
-    """Change one release: its calculations and ACCs, worker image, Batch job definition and notes (never its number)."""
+    """Change one release: its calculations and ACCs and its Batch job definition (never its number)."""
     if not access.is_system_admin(request.user):
         raise Http404
     r = get_object_or_404(EngineRelease, pk=pk)
     initial = {
         "calculations": service.calculations_text(r),
-        "image": r.image,
         "batch_job_definition": r.batch_job_definition,
-        "notes": r.notes,
     }
     form = forms.EngineReleaseChangeForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
@@ -682,9 +681,7 @@ def engine_release(request, pk):
                 r,
                 calculations=list(d["calculations"]),
                 accs=d["calculations"],
-                image=d["image"],
                 batch_job_definition=d["batch_job_definition"],
-                notes=d["notes"],
                 reason=d["reason"],
             )
         except AccessDenied as e:
