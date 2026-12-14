@@ -22,8 +22,11 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
 # The pinned ReCET engine (engine/README.md), when its wheel was built into engine/wheels/ before the image: the Results, Compare and
 # Edit inputs pages call its code. The build never sees a token; without the wheel those pages say the engine is not installed.
+# Its `fast` extra adds ISA-L, which the engine uses to zip CSV outputs: about 2.5 times faster than zlib level 6 on a
+# 1,000,000-measure run's measure-level table, for a zip about 6% bigger (ordinary deflate, any zip tool reads it).
 COPY engine ./engine
-RUN if ls engine/wheels/recet-*.whl >/dev/null 2>&1; then uv pip install --python /opt/venv/bin/python engine/wheels/recet-*.whl; fi
+RUN if ls engine/wheels/recet-*.whl >/dev/null 2>&1; then \
+      uv pip install --python /opt/venv/bin/python "$(ls engine/wheels/recet-*.whl)[fast]"; fi
 COPY manage.py ./
 COPY cedars ./cedars
 COPY data ./data

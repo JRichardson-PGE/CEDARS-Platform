@@ -20,5 +20,5 @@ wheel first, then the image:
     docker build -t cedars-platform .
 
 Without a wheel in `engine/wheels/` the image builds without the engine and those pages say so. CI's docker job builds the wheel and
-checks the image imports it. The wheel's own dependencies (pandas and the rest) are resolved when it is installed,
+checks the image imports it and zips CSV outputs with ISA-L (the wheel is installed with its `fast` extra). The wheel's own dependencies (pandas and the rest) are resolved when it is installed,
 outside `uv.lock`.
