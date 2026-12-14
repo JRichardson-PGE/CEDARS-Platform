@@ -10,7 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
 from cedars.modules.calculations import dispatch, forms, purposes, service, views
-from cedars.modules.calculations.models import NewRunMode, Run
+from cedars.modules.calculations.models import Run
 from cedars.services.accounts.service import AccessDenied
 from cedars.services.refdata import service as refdata
 
@@ -299,17 +299,15 @@ def test_a_purpose_the_releases_cannot_run_is_not_offered(web, release, cpuc_adm
     assert "Filing checks never stop it" in page
 
 
-def test_the_switch_works_without_scripts_and_is_kept_for_next_time(web, analyst, tmp_path, release):  # noqa: F811
+def test_the_switch_works_without_scripts_and_the_page_always_opens_in_basic(web, analyst, tmp_path, release):  # noqa: F811
     r = web.post("/calculations/new/", {"switch": "advanced", "name": "kept", "purpose": "", "acc_version": "2026", "emissions": "on"})
     html = r.content.decode()
     assert r.status_code == 200 and '<div id="advanced" class="stack">' in html and 'value="kept"' in html
     assert 'value="advanced" formnovalidate aria-pressed="true"' in html and "This field is required" not in html
-    assert NewRunMode.objects.get(user=analyst).mode == "advanced"
-    assert '<div id="advanced" class="stack">' in web.get("/calculations/new/").content.decode()
-    # the page's script saves the switch the same way
-    assert web.post("/calculations/new/mode/", {"mode": "basic"}).json() == {"mode": "basic"}
-    assert web.post("/calculations/new/mode/", {"mode": "expert"}).status_code == 400
+    # Jake, 2026-12-14: the next visit opens in Basic again, whatever was chosen last; a link can still open Advanced
     assert '<div id="advanced" class="stack" hidden>' in web.get("/calculations/new/").content.decode()
+    assert '<div id="advanced" class="stack">' in web.get("/calculations/new/?mode=advanced").content.decode()
+    assert web.post("/calculations/new/mode/", {"mode": "basic"}).status_code == 404
 
 
 def _purpose_post(web, tmp_path, version, release, **changes):  # noqa: F811

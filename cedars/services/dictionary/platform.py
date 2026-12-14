@@ -208,7 +208,6 @@ NOT_DESCRIBED: dict[str, str] = {
     "calculations.RunPurposeVersion": "configuration (each version of a run purpose's settings, on its Reference data page)",
     "refdata.RateSet": "reference data the engine reads (each utility's retail rates for one ACC, on Reference data, Retail rates)",
     "refdata.RateSetVersion": "reference data the engine reads (each version of a utility's rates, a workbook on its page)",
-    "calculations.NewRunMode": "a person's own settings (whether New run opens in Basic or Advanced)",
     "calculations.ResultView": "a person's own settings (saved Results columns)",
     "calculations.Worker": "machinery (calculation workers)",
     "rules.CheckJob": "machinery (a filing's rules queued for its engine release's worker; the filing records the findings)",

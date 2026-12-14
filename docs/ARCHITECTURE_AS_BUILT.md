@@ -1213,7 +1213,7 @@ erDiagram
 | accessibility | `CheckSettings`, `FileCheck` |
 | impact_profiles | `Shape`, `EtrmSyncRun`, `MeasurePackage`, `PackageVersion`, `Permutation`, `ExcludedPackage`, `LoadShapeUpload`, `UploadFinding`, `LoadShape`, `LoadShapeVersion`, `ImpactProfile`, `ProfileVersion`, `ProfileZone`, `ProfileMapping`, `ProcessingJob`, `LibraryExport`, `LibrarySettings` |
 | monthly | `YearSetup`, `ReportLine`, `MonthlyResult`, `ChangeLetter` |
-| calculations | `EngineRelease`, `InputDraft`, `Run`, `RunPurpose`, `RunPurposeVersion`, `OutputTemplate`, `OutputTemplateDefault`, `NewRunMode`, `ResultView`, `Worker` |
+| calculations | `EngineRelease`, `InputDraft`, `Run`, `RunPurpose`, `RunPurposeVersion`, `OutputTemplate`, `OutputTemplateDefault`, `ResultView`, `Worker` |
 | budgets | `FilingSetup`, `BudgetLine`, `BudgetResult`, `FundShift`, `FundShiftLine`, `FundShiftAcknowledgement`, `ChangeLetter` |
 | claims | `ClaimYear`, `ClaimProgramLine`, `ClaimResult`, `ChangeLetter`, `ClaimRecord`, `Restatement`, `RestatementLine`, `LegacyReproduction`, `StatewideHoldRelease` |
 | documents | `AttributeList`, `AttributeOption`, `Document`, `DocumentVersion`, `CommentPeriod`, `ResponseRequest`, `Comment`, `CommentResponse`, `DocumentFile`, `WorkOrder`, `LegacyLink`, `Task`, `Study`, `StudyProgram`, `FileText`, `DocumentSubscription`, `KeyDate` |
@@ -3325,8 +3325,8 @@ summarize. A pull request that builds part of a service or module updates its su
   - New run in two modes (Jake, 2026-12-12): Basic asks for the run purpose, the job file and a name; Advanced shows every setting,
     filled in from the purpose (`NewRunForm.purposes_json`, `static/calculations/new_run.js`), and "This run will use" (`NewRunForm.uses`)
     names the purpose or "Custom (from ...)" and what changed. Without scripts the switch is a submit button that shows the page again,
-    and a purpose chosen is applied to every setting still as the page showed it (`purpose_shown`). The mode is kept per person
-    (`NewRunMode`, also saved by the page's script at `/calculations/new/mode/`). New run opens on the person's last purpose, else the
+    and a purpose chosen is applied to every setting still as the page showed it (`purpose_shown`). The page always opens in Basic
+    (Jake, 2026-12-14; `?mode=advanced` opens Advanced; the per-person `NewRunMode` was removed, migration 0015). New run opens on the person's last purpose, else the
     first claims purpose. The filing checks fit the purpose's kind (`forms.checks_for`: a claims or budget filing purpose its own
     rules or none, Custom and an analysis purpose any); the page's script lists only those and the form refuses the rest. Price what
     passes (under Advanced, the API and RunOptions) has the engine leave out the records with a format problem, listed in its

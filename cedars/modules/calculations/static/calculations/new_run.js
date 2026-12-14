@@ -252,7 +252,7 @@
     lastCustom = r.custom;
   });
 
-  // the switch: shown or hidden here, saved for next time; the server's own switch stays for pages without scripts
+  // the switch: shown or hidden here (the page always opens in Basic); the server's own switch stays for pages without scripts
   var buttons = document.querySelectorAll('#modebar button[name="switch"]');
   Array.prototype.forEach.call(buttons, function (b) {
     b.addEventListener("click", function (e) {
@@ -262,10 +262,6 @@
       advanced.hidden = mode !== "advanced";
       if (modeInput) modeInput.value = mode;
       say(mode === "advanced" ? "Advanced: every setting is shown." : "Basic: the run purpose sets everything else.");
-      var body = new FormData();
-      body.append("mode", mode);
-      body.append("csrfmiddlewaretoken", form.elements.csrfmiddlewaretoken.value);
-      if (window.fetch) fetch(form.getAttribute("data-mode-url"), { method: "POST", body: body, credentials: "same-origin" }).catch(function () {});
     });
   });
 })();
