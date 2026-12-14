@@ -413,8 +413,31 @@ def test_queue_position_and_estimates(tmp_path, analyst, pge, release):
     est_a, est_b = service.eta(a), service.eta(b)
     assert est_a["starts_in"] == 0 and est_b["starts_in"] == est_a["done_in"] > 0
     Run.objects.filter(pk=a.pk).update(estimate_seconds=100, measure_count=1_000_000)
-    assert service.estimate_seconds(Run(calculation="recet", measure_count=1_000_000, settings={})) == 410
-    assert service.estimate_seconds(Run(calculation="cet-25.1", measure_count=1_000_000, settings={})) == 440
+    assert service.eta(b)["starts_in"] > est_b["starts_in"]  # the run ahead now has a million records
+
+
+def test_estimates_follow_the_timing_runs():
+    def est(calculation="recet", backend="batch", output_format="csv.zip", **st):
+        return service.estimate_seconds(
+            Run(calculation=calculation, backend=backend, output_format=output_format, measure_count=1_000_000, settings=st)
+        )
+
+    # a million records on Batch: its worker's start-up, the engine's fixed time and 740 s per million (demo, 2026-12-14: 765-791 s)
+    assert est() == 790
+    assert est(backend="local") == 762  # the fast lane's worker is already running
+    assert est("cet-25.1") == 900
+    assert est(components=True) == 30 + 20 + int(740 * 1.8)
+    assert est(output_format="parquet") == 30 + 20 + 666
+    assert est(compare_with="2026") == 30 + 40 + int(740 * 2.1)
+    assert est(preflight_only=True) == 30 + 5 + int(740 * 0.12)
+    # options within the runs' own spread change nothing
+    assert est(portfolio_8760="costs", portfolio_gas_monthly="costs", filing_validation="claims", price_what_passes=True) == 790
+
+
+def test_a_batch_run_waits_for_its_worker_to_start(tmp_path, analyst, pge, release):
+    run = service.create_run(analyst, pge, request(release), job_zip(tmp_path), backend="batch")
+    assert service.eta(run)["starts_in"] == service.BATCH_START_SECONDS
+    assert service.eta(run)["done_in"] == service.BATCH_START_SECONDS + service.estimate_seconds(run)
 
 
 def test_estimates_learn_from_finished_runs(tmp_path, analyst, pge, release):
@@ -424,9 +447,10 @@ def test_estimates_learn_from_finished_runs(tmp_path, analyst, pge, release):
 
     run = service.create_run(analyst, pge, request(release), job_zip(tmp_path))
     now = timezone.now()
-    Run.objects.filter(pk=run.pk).update(
-        status="succeeded", measure_count=50_000, estimate_seconds=100, started_at=now - timedelta(seconds=200), finished_at=now
-    )
+    Run.objects.filter(pk=run.pk).update(status="succeeded", measure_count=50_000, estimate_seconds=100)
+    run.refresh_from_db()
+    took = 2 * service.estimate_seconds(run)  # set against today's estimate, not the one stored when it was queued
+    Run.objects.filter(pk=run.pk).update(started_at=now - timedelta(seconds=took), finished_at=now)
     assert service.calibration() == 2.0
 
 

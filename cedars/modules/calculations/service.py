@@ -84,9 +84,23 @@ def acc_table(releases) -> list[dict]:
     return [{**row, "available": str(row["acc"]) in have} for row in versions.acc_summary()]
 
 
-# Seconds per 1,000,000 measures (server, 2026-10-28/29: ReCET 392 s with SCT; a replica 427 s on the laptop), before calibration.
-SECONDS_PER_MILLION = {RECET: 400, "replica": 430}
-BASE_SECONDS = 10
+# A run's time from start to finish, before calibration (timing runs on the demo's AWS Batch workers, 2 vCPU and 8 GB each, ReCET
+# 0.1.116, 2026-12-14; 1,000 to 1,000,000 records, CSV in zip files, claims checks, 2024 and 2026 ACCs):
+# - the engine: about 20 s whatever the size, then 740 s per 1,000,000 records for ReCET's own calculation (1M: 732-768 s; 250k:
+#   181-201 s; 10k: 33 s) and 850 s for a CET replica (250k: 223 s);
+# - around it, a Batch worker's start-up (image and inputs, about 22 s) and the receipt being read (about 9 s); the fast lane's
+#   always-on worker has neither.
+# A Batch run also waits about 30 s for Batch to start its worker (BATCH_START_SECONDS: 17-37 s measured), counted before it starts.
+SECONDS_PER_MILLION = {RECET: 740, "replica": 850}
+BASE_SECONDS = 20
+WORKER_START_SECONDS = {"batch": 30, "local": 2}
+BATCH_START_SECONDS = 30
+# Options that change the per-record time (the same runs at 250,000 records). Not listed: the combined 8,760 and monthly gas
+# profiles, filing checks, price what passes, the ACC and Excel output, each within the runs' own spread (about 5%).
+COMPONENTS_FACTOR = 1.8  # pricing each ACC component separately: pricing 2.4 times as long (250k: 243 s against 102 s)
+PARQUET_FACTOR = 0.9  # the measure-level file as Parquet: no CSV to write (1M: about 100 s less)
+COMPARE_FACTOR = 2.1  # a comparison prices the job on both ACCs, then compares them (50k: 88 s against 48 s)
+PREFLIGHT_ONLY_FACTOR = 0.12  # Check the inputs only: splitting and the input check (250k: 23 s)
 
 
 def max_records() -> int:
@@ -1764,13 +1778,13 @@ def queue_position(run: Run) -> int | None:
 
 def calibration() -> float:
     """Median of actual / estimated seconds over the last ten finished runs of at least 20,000 measures (1.0 before there are any),
-    held between 0.25 and 4, as ReCET's queue estimate (recet/web/eta.py) does."""
+    held between 0.25 and 4, as ReCET's queue estimate (recet/web/eta.py) does. Each run is set against what estimate_seconds says
+    now, not the estimate stored when it was queued, so a change of the estimate does not leave the old estimates' error in the
+    scale until ten new runs have finished."""
     ratios = []
-    for r in Run.objects.filter(status=Run.Status.SUCCEEDED, measure_count__gte=20_000, estimate_seconds__gt=0).order_by("-finished_at")[
-        :10
-    ]:
+    for r in Run.objects.filter(status=Run.Status.SUCCEEDED, measure_count__gte=20_000).order_by("-finished_at")[:10]:
         if r.seconds:
-            ratios.append(r.seconds / r.estimate_seconds)
+            ratios.append(r.seconds / estimate_seconds(r))
     if not ratios:
         return 1.0
     ratios.sort()
@@ -1780,12 +1794,26 @@ def calibration() -> float:
 
 
 def estimate_seconds(run: Run) -> int:
+    """The seconds from the run's start to its end (its worker's start-up and the engine), before calibration: see
+    SECONDS_PER_MILLION."""
+    st = run.settings or {}
     rate = SECONDS_PER_MILLION[RECET if run.calculation == RECET else "replica"]
-    if run.settings.get("include_societal") is False:
-        rate *= 0.85  # SCT is about 15% of a run (ReCET 0.1.66)
-    if run.settings.get("preflight_only"):
-        rate *= 0.17
-    return int(BASE_SECONDS + rate * (run.measure_count or 0) / 1_000_000)
+    base = BASE_SECONDS
+    if st.get("include_societal") is False:
+        rate *= 0.85  # SCT is about 15% of a run (ReCET 0.1.66); New run always prices it now
+    if st.get("preflight_only"):
+        rate *= PREFLIGHT_ONLY_FACTOR
+        base = 5  # no ACC or profiles to load
+    else:
+        if st.get("components"):
+            rate *= COMPONENTS_FACTOR
+        if run.output_format == "parquet":
+            rate *= PARQUET_FACTOR
+        if st.get("compare_with"):
+            rate *= COMPARE_FACTOR
+            base *= 2
+    start = WORKER_START_SECONDS.get(run.backend, WORKER_START_SECONDS["batch"])
+    return int(start + base + rate * (run.measure_count or 0) / 1_000_000)
 
 
 def _left(run: Run, scale: float) -> float:
@@ -1793,8 +1821,8 @@ def _left(run: Run, scale: float) -> float:
         if run.progress.get("seconds_left") is not None:
             return float(run.progress["seconds_left"])
         elapsed = (timezone.now() - run.started_at).total_seconds() if run.started_at else 0
-        return max(0.0, (run.estimate_seconds or 0) * scale - elapsed)
-    return (run.estimate_seconds or 0) * scale
+        return max(0.0, estimate_seconds(run) * scale - elapsed)
+    return estimate_seconds(run) * scale
 
 
 def eta(run: Run) -> dict:
@@ -1813,4 +1841,6 @@ def eta(run: Run) -> dict:
         i = slots.index(min(slots))
         slots[i] += _left(other, scale)
     starts = min(slots)
+    if run.backend == "batch":
+        starts += BATCH_START_SECONDS  # Batch starts a worker for it once a place is free
     return {"starts_in": int(starts), "done_in": int(starts + _left(run, scale))}

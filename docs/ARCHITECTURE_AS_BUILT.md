@@ -3387,7 +3387,10 @@ summarize. A pull request that builds part of a service or module updates its su
     the registered packs with ReCET's `manifest.json`, mounted read-only by Batch jobs and the fast lane; the
     `calculations.reference_folder` health check reads what the last pass found.
   - Statewide allocation versions pinned per run, and the registry's programs for the program year in every run.
-  - Queue position and estimates; New run / runs / run pages with downloads. The run page shows the engine's input check from
+  - Queue position and estimates (`service.estimate_seconds`, from timing runs on the demo's Batch workers of 2026-12-14: a
+    worker's start-up, about 20 s, then 740 s per million records, longer for ACC components and comparisons, shorter as Parquet;
+    a Batch run's start counted as about 30 s; scaled by the median error over the last ten finished runs); New run / runs / run
+    pages with downloads. The run page shows the engine's input check from
     preflight.json, unpriced measures and the ACC check first, and the run's log.txt, which the worker sends while it runs from ReCET
     0.1.90 and the page updates in place; every output file and every input download as one zip written as it is sent
     (`core/zipstream.py`).
