@@ -163,6 +163,9 @@ jobs:
       - run: docker build -t cedars-platform:ci .
       - name: The image imports the engine it was built with
         run: docker run --rm cedars-platform:ci python -c "import recet, recet.results_view; print('recet', recet.__version__)"
+      - name: The image's engine zips CSV outputs with ISA-L (its fast extra), not zlib
+        run: |
+          docker run --rm cedars-platform:ci python -c "from recet import outputs; d = outputs.deflater()[1]; print(d); assert d.startswith('ISA-L'), d"
       - name: Image scan (grype 0.118.0) fails on a High or Critical vulnerability that has a fix
         # OS packages and every Python package in the image, the engine's included. Pinned binary, checked against its SHA-256.
         run: |
