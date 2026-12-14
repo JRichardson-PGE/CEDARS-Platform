@@ -257,7 +257,7 @@ never from files: the database URLs, storage, the calculation backend, limits an
 | `CEDARS_NUM_PROXIES` | 0 (prod: 1) | Proxies in front; the API throttles and the sign-in rate limits take the caller's address from the entry the load balancer added to `X-Forwarded-For` |
 | `CEDARS_UPLOAD_MAX_MB`, `CEDARS_UPLOAD_MAX_FILES`, `CEDARS_UPLOAD_MAX_UNZIPPED_MB` | 150, 20, 1,024 | Each uploaded file; files in one upload; what an uploaded .zip or workbook unpacks to |
 | `HEALTH_*` | see `base.py` | Thresholds of the job and system health checks |
-| `CALCULATIONS_WORKERS_SMALL`, `CALCULATIONS_WORKERS_LARGE` | 1, 1 | How many runs each lane is taken to work on at once, for the queue's wait estimates only |
+| `CALCULATIONS_WORKERS_SMALL`, `CALCULATIONS_WORKERS_LARGE` | 1, 1 | How many runs each lane is taken to work on at once, for the queue's wait estimates only; on AWS Batch the Terraform sets each to its queue's vCPU cap over a job's vCPUs (`small_run_max_vcpus`, `batch_max_vcpus`, `worker_vcpu`) |
 | `DATA_QUERY_MEMORY`, `DATA_QUERY_SPILL` | 512MB; a folder in the system temp | DuckDB's memory limit per published-data query, and where it spills beyond it |
 | `ETRM_SCHEMA` | `etrm` | The schema of eTRM's database the sync reads |
 | `LOG_LEVEL`, `DJANGO_HSTS_SECONDS` | INFO; one year (prod) | The root logger's level; the HSTS header's age in production |

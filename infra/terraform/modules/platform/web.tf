@@ -98,6 +98,10 @@ locals {
     { name = "CEDARS_BATCH_QUEUE_LARGE", value = aws_batch_job_queue.runs["large"].name },
     { name = "CEDARS_BATCH_QUEUE_SMALL", value = aws_batch_job_queue.runs["small"].name },
     { name = "CEDARS_BATCH_JOB_DEFINITION", value = aws_batch_job_definition.recet.name },
+    # How many runs each queue prices at once (its vCPU cap over a job's vCPUs), so a queued run's wait estimate counts the runs
+    # beside it instead of assuming one at a time
+    { name = "CALCULATIONS_WORKERS_LARGE", value = tostring(max(1, floor(var.batch_max_vcpus / var.worker_vcpu))) },
+    { name = "CALCULATIONS_WORKERS_SMALL", value = tostring(max(1, floor(var.small_run_max_vcpus / var.worker_vcpu))) },
     # Check jobs and small runs to the always-on worker while it is ready (fast_lane.tf); the limit is editable on Change limits.
     { name = "CALCULATIONS_FAST_LANE", value = var.fast_lane ? "true" : "false" },
     # Uploads too large to check while the page waits: a Batch job each (queued_checks.tf). Named, not referenced: the job definition
