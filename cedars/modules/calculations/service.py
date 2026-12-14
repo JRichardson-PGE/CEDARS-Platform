@@ -231,9 +231,12 @@ def add_release(
 
 
 @transaction.atomic
-def change_release(actor, r: EngineRelease, *, calculations: list[str], accs: dict, image="", batch_job_definition="", notes="", reason=""):
-    """Change what a release offers (its calculations and ACCs), its worker image, Batch job definition or notes. Its number never
-    changes, so every run on it still names it; a run's own record keeps the calculation and ACC it ran with."""
+def change_release(
+    actor, r: EngineRelease, *, calculations: list[str], accs: dict, image=None, batch_job_definition="", notes=None, reason=""
+):
+    """Change what a release offers (its calculations and ACCs) or its Batch job definition (image and notes only when given: the pages
+    no longer ask for them). Its number never changes, so every run on it still names it; a run's own record keeps the calculation and
+    ACC it ran with."""
     if actor is not None and not access.is_system_admin(actor):
         raise AccessDenied("Only a CPUC system administrator changes engine releases.")
     if not (reason or "").strip():
@@ -241,7 +244,11 @@ def change_release(actor, r: EngineRelease, *, calculations: list[str], accs: di
     calculations, accs = _checked_calculations(calculations, accs)
     before = audit.snapshot(r, RELEASE_FIELDS)
     EngineRelease.objects.filter(pk=r.pk).update(
-        calculations=calculations, accs=accs, image=image, batch_job_definition=batch_job_definition, notes=notes
+        calculations=calculations,
+        accs=accs,
+        image=r.image if image is None else image,
+        batch_job_definition=batch_job_definition,
+        notes=r.notes if notes is None else notes,
     )
     r.refresh_from_db()
     after = audit.snapshot(r, RELEASE_FIELDS)
@@ -303,6 +310,45 @@ def restore_release(actor, r: EngineRelease, reason: str = "") -> EngineRelease:
         audit.record("engine_release.restored", obj=r, reason=reason, actor=actor)
         r.refresh_from_db()
     return r
+
+
+def removal_blockers(r: EngineRelease) -> list[str]:
+    """Why a release cannot be taken off the list ([] when it can): it is offered for new runs, a specification version in use or a run
+    purpose's current settings name it, or a run or check job on it has not ended. Runs and their results name a release by its number,
+    so a removed release's runs keep naming it."""
+    from cedars.services.rules import jobs as checks
+    from cedars.services.rules.models import CheckJob
+    from cedars.services.specifications import service as specifications
+
+    from .models import RunPurpose
+
+    out = []
+    if r.active:
+        out.append("it is not retired")
+    if naming := specifications.naming_release(r.release):
+        out.append(f"{', '.join(str(v) for v in naming)} names it")
+    named = [p.name for p in RunPurpose.objects.all() if p.current and str(p.current.settings.get("release") or "") == r.release]
+    if named:
+        several = len(named) != 1
+        out.append(f"the run purpose{'s' if several else ''} {', '.join(named)} name{'' if several else 's'} it")
+    if n := Run.objects.filter(engine_release=r.release).exclude(status__in=Run.ENDED).count():
+        out.append(f"{n} run{'s' if n != 1 else ''} on it {'have' if n != 1 else 'has'} not ended")
+    if n := checks.jobs().filter(engine_release=r.release).exclude(status__in=CheckJob.ENDED).count():
+        out.append(f"{n} check job{'s' if n != 1 else ''} on it {'have' if n != 1 else 'has'} not ended")
+    return out
+
+
+@transaction.atomic
+def remove_release(actor, r: EngineRelease, reason: str = "") -> None:
+    """Take a retired release off the list for good (the demo site's clean-up, `manage.py remove_engine_releases`). Refused while anything
+    still needs it (removal_blockers). Its runs keep naming it by number; the audit trail keeps what it offered."""
+    if actor is not None and not access.is_system_admin(actor):
+        raise AccessDenied("Only a CPUC system administrator removes engine releases.")
+    if blockers := removal_blockers(r):
+        raise AccessDenied(f"{r} cannot be removed: {'; '.join(blockers)}.")
+    before = audit.snapshot(r, RELEASE_FIELDS)
+    audit.record("engine_release.removed", obj=r, before=before, reason=reason, actor=actor)
+    r.delete()
 
 
 # --- who may do what

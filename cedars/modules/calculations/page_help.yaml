@@ -358,17 +358,23 @@ calculations/engines:
   how:
     - >-
       Add the release registers a ReCET release by its version number (e.g. 0.1.90). Its calculations start as the default release's,
-      one row each: the calculation (recet, or cet-25.1 for a CET replica) and its ACCs ticked; an empty row adds another, and a year
-      the list lacks goes in its Another ACC year box.
-    - Tick Make it the default, and Retire the current default, to move to the new release in one step.
-    - Change edits a release's calculations, ACCs, worker image or Batch job definition, with a reason for the audit trail.
+      one closed line each ("ReCET: 2024, 2026") that opens to its ACC ticks and an Another ACC year box; Add a calculation adds a
+      CET replica (cet-25.1). The AWS Batch job definition, under Advanced, is left blank to use the server's.
+    - Make it the default and Retire the current default start ticked, so adding a release moves to it in one step; untick them to
+      add it alongside.
+    - Change edits a release's calculations, ACCs or Batch job definition, with a reason for the audit trail.
     - Make default sets what New run offers first and filings price on; Retire takes no new runs on a release and keeps its runs;
-      Return to service offers a retired release again. The default is retired only after another release is made the default.
+      Return to service, under Retired releases, offers a retired release again. The default is retired only after another release
+      is made the default.
   see: administering
   tour:
     - target: main table.list
       title: The releases
       text: Each release, the calculations and ACCs it has, whether it is the default and how many runs it has priced.
+    - target: "#retired-releases"
+      title: Retired releases
+      text: Releases that take no new runs, folded away; their runs keep naming them.
+      optional: true
     - target: "#add-h"
       title: Add a release
       text: Register a new release by its version number.
@@ -376,20 +382,20 @@ calculations/engines:
 calculations/engine_release:
   title: Change a release
   guide:
-    - For CPUC system administrators. Change what one ReCET release offers (its calculations and the ACCs each has), its worker image,
-      AWS Batch job definition and notes. Its number never changes, so the runs on it keep naming it; a new ReCET version is added as a
+    - For CPUC system administrators. Change what one ReCET release offers (its calculations and the ACCs each has) and
+      its AWS Batch job definition. Its number never changes, so the runs on it keep naming it; a new ReCET version is added as a
       release of its own on Engine releases.
   how:
-    - In each calculation's row tick the ACCs it has (type a year the list lacks in Another ACC year); name a new calculation in an
-      empty row, or clear a row's name and ticks to drop it. Say why it is changed, and save.
+    - Open a calculation's line and tick the ACCs it has (type a year the list lacks in Another ACC year); name a new calculation
+      under Add a calculation, or clear a calculation's name and ticks to drop it. Say why it is changed, and save.
   see: administering
   tour:
     - target: "#change-h"
       title: What it offers
-      text: The release's calculations and ACCs, how its worker is run, and the reason kept in the audit trail.
+      text: The release's calculations and ACCs, its Batch job definition, and the reason kept in the audit trail.
     - target: fieldset.calc-rows
       title: Calculations and their ACCs
-      text: A row for each calculation, its ACCs ticked from a list, and an empty row to add one.
+      text: One line for each calculation that opens to its ACC ticks, and Add a calculation.
 
 calculations/drafts:
   title: Edit inputs

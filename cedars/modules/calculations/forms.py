@@ -789,9 +789,12 @@ class EngineReleaseChangeForm(forms.Form):
     calculation (recet, or cet-25.1 for a CET replica) with its ACCs ticked from a list, and a box for an ACC year the list lacks. A posted
     `calculations` text ("recet: 2024, 2026" a line, as the form took them before) is still read."""
 
-    image = forms.CharField(label="Worker image (optional)", max_length=300, required=False)
-    batch_job_definition = forms.CharField(label="AWS Batch job definition (optional)", max_length=200, required=False)
-    notes = forms.CharField(label="Notes", required=False, widget=forms.Textarea(attrs={"rows": 2}))
+    batch_job_definition = forms.CharField(
+        label="AWS Batch job definition (optional)",
+        max_length=200,
+        required=False,
+        help_text="Blank: the server's job definition. Set it only when this release needs a different one.",
+    )
     reason = forms.CharField(
         label="Why it is changed",
         max_length=300,
@@ -843,14 +846,37 @@ class EngineReleaseChangeForm(forms.Form):
         """The fields above the calculation rows (the release's number on Add a release)."""
         return [self[n] for n in self.fields if n == "release"]
 
+    ADVANCED = ("batch_job_definition",)
+
     @property
     def rest_fields(self):
         rows = {n for names in self.row_names for n in names}
-        return [self[n] for n in self.fields if n != "release" and n not in rows]
+        return [self[n] for n in self.fields if n != "release" and n not in rows and n not in self.ADVANCED]
+
+    @property
+    def advanced_fields(self):
+        """The fields under the closed Advanced section (open when one has an error or a value)."""
+        return [self[n] for n in self.ADVANCED if n in self.fields]
+
+    @property
+    def advanced_open(self) -> bool:
+        return any(f.errors or (f.value() or "").strip() for f in self.advanced_fields)
 
     def calculation_rows(self):
-        """Each row's (number, calculation box, ACC ticks, other years box), for the template."""
-        return [(i + 1, self[c], self[a], self[m]) for i, (c, a, m) in enumerate(self.row_names)]
+        """Each row's (number, calculation box, ACC ticks, other years box, summary, open), for the template. A row is one closed line
+        ("ReCET: 2024, 2026 ACC") that opens to its boxes; an empty row is "Add a calculation"; a row with an error starts open."""
+        out = []
+        for i, (c, a, m) in enumerate(self.row_names):
+            code = (self[c].value() or "").strip()
+            ticked = [str(y) for y in (self[a].value() or [])]
+            more = (self[m].value() or "").strip()
+            known = service.calculation_code(code)
+            label = service.calculation_label(known) if known else code
+            years = ", ".join(ticked + ([more] if more else []))
+            summary = f"{label}: {years}" if label else "Add a calculation"
+            has_error = bool(self[c].errors or self[a].errors or self[m].errors)
+            out.append((i + 1, self[c], self[a], self[m], summary, has_error))
+        return out
 
     def clean(self):
         d = super().clean()
@@ -895,14 +921,15 @@ class EngineReleaseChangeForm(forms.Form):
 
 class EngineReleaseForm(EngineReleaseChangeForm):
     release = forms.CharField(label="ReCET release", max_length=40, help_text="The version number only, e.g. 0.1.90")
-    default = forms.BooleanField(label="Make it the default for new runs", required=False)
-    retire_previous = forms.BooleanField(label="Retire the release it replaces as the default", required=False)
+    default = forms.BooleanField(label="Make it the default for new runs", required=False, initial=True)
+    retire_previous = forms.BooleanField(label="Retire the release it replaces as the default", required=False, initial=True)
     reason = forms.CharField(
-        label="Why it is added",
+        label="Why it is added (optional)",
         max_length=300,
+        required=False,
         help_text="Kept in the audit trail, e.g. the release's change or the decision that calls for it.",
     )
-    field_order = ["release", "default", "retire_previous", "image", "batch_job_definition", "notes", "reason"]
+    field_order = ["release", "reason", "default", "retire_previous", "batch_job_definition"]
 
     def __init__(self, *args, current_default=None, **kwargs):
         # a new release usually offers what the default does: start from its calculations and ACCs

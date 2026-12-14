@@ -1,18 +1,27 @@
-{% comment %}An engine release's form (Add a release, Change a release): its number, then a row for each calculation it offers, the
-calculation named in a box that suggests the ones releases have (a datalist: typing still works, and without scripts it is a plain box),
-its ACCs ticked from a list and a box for a year the list lacks; an empty row below adds one. Then the rest of the form.{% endcomment %}
+{% comment %}An engine release's form (Add a release, Change a release): its number, then one closed line for each calculation it offers
+("ReCET: 2024, 2026") that opens to the calculation's box (a datalist suggests the ones releases have; without scripts it is a plain box),
+its ACCs ticked from a list and a box for a year the list lacks; a closed "Add a calculation" below adds one. A row with an error starts
+open. Then the rest of the form, and the Batch job definition under a closed Advanced section.{% endcomment %}
 {% for field in form.lead_fields %}{{ field.as_field_group }}{% endfor %}
 <fieldset class="calc-rows">
   <legend>Calculations and the ACCs each has</legend>
-  <p class="small muted">One row for each calculation: ReCET's own (recet) and each CET replica (cet-25.1). Leave a row empty to add nothing.</p>
   <datalist id="calculation-codes">{% for code in form.calculation_codes %}<option value="{{ code }}"></option>{% endfor %}</datalist>
-  {% for n, calc, accs, more in form.calculation_rows %}
-  <fieldset class="calc-row">
-    <legend>Calculation {{ n }}{% if calc.value %}: {{ calc.value }}{% endif %}</legend>
-    {{ calc.as_field_group }}
-    {{ accs.as_field_group }}
-    {{ more.as_field_group }}
-  </fieldset>
+  {% for n, calc, accs, more, summary, has_error in form.calculation_rows %}
+  <details class="calc-row"{% if has_error %} open{% endif %}>
+    <summary>{{ summary }}{% if has_error %} <span class="status bad">Needs a fix</span>{% endif %}</summary>
+    <fieldset class="calc-row">
+      <legend class="sr-only">Calculation {{ n }}{% if calc.value %}: {{ calc.value }}{% endif %}</legend>
+      {{ calc.as_field_group }}
+      {{ accs.as_field_group }}
+      {{ more.as_field_group }}
+    </fieldset>
+  </details>
   {% endfor %}
 </fieldset>
 {% for field in form.rest_fields %}{{ field.as_field_group }}{% endfor %}
+{% if form.advanced_fields %}
+<details class="advanced-options"{% if form.advanced_open %} open{% endif %}>
+  <summary>Advanced: AWS Batch job definition</summary>
+  <div class="stack">{% for field in form.advanced_fields %}{{ field.as_field_group }}{% endfor %}</div>
+</details>
+{% endif %}
