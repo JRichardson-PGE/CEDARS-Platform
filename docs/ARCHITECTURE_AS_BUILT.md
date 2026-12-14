@@ -257,7 +257,7 @@ never from files: the database URLs, storage, the calculation backend, limits an
 | `CEDARS_NUM_PROXIES` | 0 (prod: 1) | Proxies in front; the API throttles and the sign-in rate limits take the caller's address from the entry the load balancer added to `X-Forwarded-For` |
 | `CEDARS_UPLOAD_MAX_MB`, `CEDARS_UPLOAD_MAX_FILES`, `CEDARS_UPLOAD_MAX_UNZIPPED_MB` | 150, 20, 1,024 | Each uploaded file; files in one upload; what an uploaded .zip or workbook unpacks to |
 | `HEALTH_*` | see `base.py` | Thresholds of the job and system health checks |
-| `CALCULATIONS_WORKERS_SMALL`, `CALCULATIONS_WORKERS_LARGE` | 1, 1 | How many runs each lane is taken to work on at once, for the queue's wait estimates only |
+| `CALCULATIONS_WORKERS_SMALL`, `CALCULATIONS_WORKERS_LARGE` | 1, 1 | How many runs each lane is taken to work on at once, for the queue's wait estimates only. On AWS Batch: the compute environment's maximum vCPUs over the job definition's vCPUs per run (16 / 2 = 8) |
 | `DATA_QUERY_MEMORY`, `DATA_QUERY_SPILL` | 512MB; a folder in the system temp | DuckDB's memory limit per published-data query, and where it spills beyond it |
 | `ETRM_SCHEMA` | `etrm` | The schema of eTRM's database the sync reads |
 | `LOG_LEVEL`, `DJANGO_HSTS_SECONDS` | INFO; one year (prod) | The root logger's level; the HSTS header's age in production |
@@ -3387,7 +3387,10 @@ summarize. A pull request that builds part of a service or module updates its su
     the registered packs with ReCET's `manifest.json`, mounted read-only by Batch jobs and the fast lane; the
     `calculations.reference_folder` health check reads what the last pass found.
   - Statewide allocation versions pinned per run, and the registry's programs for the program year in every run.
-  - Queue position and estimates; New run / runs / run pages with downloads. The run page shows the engine's input check from
+  - Queue position and estimates (`service.estimate_seconds`, from timing runs on the demo's Batch workers of 2026-12-14: a
+    worker's start-up, about 20 s, then 740 s per million records, longer for ACC components and comparisons, shorter as Parquet;
+    a Batch run's start counted as about 30 s; scaled by the median error over the last ten finished runs); New run / runs / run
+    pages with downloads. The run page shows the engine's input check from
     preflight.json, unpriced measures and the ACC check first, and the run's log.txt, which the worker sends while it runs from ReCET
     0.1.90 and the page updates in place; every output file and every input download as one zip written as it is sent
     (`core/zipstream.py`).
