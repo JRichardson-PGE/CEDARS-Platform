@@ -284,7 +284,7 @@ MENUS = (
             "New run",
             "calculations:new",
             USER,
-            pages=("calculations:input_template", "calculations:new_mode"),
+            pages=("calculations:input_template",),
             about="Upload a job and choose the avoided costs, cost-test set and outputs to price it with.",
         ),
         Item(

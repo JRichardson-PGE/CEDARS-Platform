@@ -26,7 +26,7 @@ and the <a href="{% url 'core:help_guide' 'calculations' %}">cost-effectiveness 
 {% comment %}The form uses the window's width (Jake, 2026-11-03: a 640 px column left two thirds of a 1920 px window empty): each
 section's fields flow into as many columns as fit (.field-grid, about 20rem each), left to right in the order they are read, and fields that
 go together share a cell (.field-cell: a box and the option it turns on). See docs/DESIGN.md, Forms.{% endcomment %}
-<form method="post" enctype="multipart/form-data" class="stack wide-form" novalidate data-upload-progress id="new-run-form" data-mode-url="{% url 'calculations:new_mode' %}">{% csrf_token %}
+<form method="post" enctype="multipart/form-data" class="stack wide-form" novalidate data-upload-progress id="new-run-form">{% csrf_token %}
   {% comment %}Enter in a field starts the run: the form's first submit button is the default one, so it comes before the mode switch.{% endcomment %}
   <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true">Start the run</button>
   {% comment %}Basic or Advanced (Jake, 2026-12-12). Without scripts each is a submit button that shows the page again in that mode, with

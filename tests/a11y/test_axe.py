@@ -1869,7 +1869,8 @@ def test_wide_tables_fit_1440(browser, site, scene):
 
 
 def test_new_run_switch_and_purpose_work_with_the_keyboard(browser, site, scene):
-    """Basic and Advanced (Jake, 2026-12-12): the switch shows Advanced at once, says which is pressed and is kept for next time;
+    """Basic and Advanced (Jake, 2026-12-12): the switch shows Advanced at once and says which is pressed, and the
+    page always opens in Basic again (Jake, 2026-12-14);
     choosing another purpose fills in its settings, and changing one makes the run Custom, in the box that says what the run will use."""
     context, page = _open(browser, site, scene, "/calculations/new/?mode=basic", "analyst", viewport={"width": 1280, "height": 900})
     advanced = page.locator("#advanced")
@@ -1878,9 +1879,10 @@ def test_new_run_switch_and_purpose_work_with_the_keyboard(browser, site, scene)
     switch.focus()
     page.keyboard.press("Enter")
     assert advanced.is_visible() and switch.get_attribute("aria-pressed") == "true"
-    page.wait_for_timeout(300)
     page.goto(f"{site.url}/calculations/new/")
-    assert page.locator("#advanced").is_visible(), "the switch is not kept for the next New run"
+    assert not page.locator("#advanced").is_visible(), "New run opens in Basic every time"
+    page.goto(f"{site.url}/calculations/new/?mode=advanced")
+    assert page.locator("#advanced").is_visible()
     page.get_by_label("Run purpose").select_option(label="Scene claims")
     assert page.locator("#uses-name").inner_text() == "Scene claims (version 1)"
     assert page.locator("#id_acc_version").input_value() == "2024"

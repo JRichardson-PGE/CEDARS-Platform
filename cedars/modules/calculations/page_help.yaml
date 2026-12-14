@@ -95,7 +95,7 @@ calculations/new:
   tour:
     - target: "#modebar"
       title: Basic or Advanced
-      text: Basic shows the run purpose, the job and a name; Advanced shows every setting. The page remembers your choice.
+      text: Basic shows the run purpose, the job and a name; Advanced shows every setting. The page always opens in Basic.
     - target: "#the-job"
       title: The run
       text: >-

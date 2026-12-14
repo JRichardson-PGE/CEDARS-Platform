@@ -22,7 +22,7 @@ from cedars.services.refdata.models import PackVersion
 from . import dispatch, drafts, forms, input_templates, jobfiles, purposes, result_views, run_files, service, walkchart
 from . import results as results_mod
 from . import walkthrough as walk
-from .models import EngineRelease, InputDraft, NewRunMode, Run
+from .models import EngineRelease, InputDraft, Run
 
 PER_PAGE = 50
 STAGES = {
@@ -199,25 +199,10 @@ def _first_purpose(user, offered: dict, rerun=None) -> str:
     return (claims or list(offered) or [forms.CUSTOM])[0]
 
 
-def _mode(user) -> str:
-    m = NewRunMode.objects.filter(user=user).values_list("mode", flat=True).first()
-    return m or NewRunMode.Mode.BASIC
-
-
-def _save_mode(user, mode: str) -> None:
-    if mode in NewRunMode.Mode.values:
-        NewRunMode.objects.update_or_create(user=user, defaults={"mode": mode})
-
-
-@login_required
-@require_POST
-def new_run_mode(request):
-    """The page's Basic / Advanced switch, saved as the person's choice for next time (sent by the page's script)."""
-    mode = request.POST.get("mode", "")
-    if mode not in NewRunMode.Mode.values:
-        return JsonResponse({"detail": "mode is basic or advanced"}, status=400)
-    _save_mode(request.user, mode)
-    return JsonResponse({"mode": mode})
+# New run's two modes: Basic (the purpose, the job file and the name) and Advanced (every setting). The page always opens in Basic
+# (Jake, 2026-12-14); a ?mode=advanced link opens it in Advanced.
+BASIC, ADVANCED = "basic", "advanced"
+MODES = (BASIC, ADVANCED)
 
 
 @login_required
@@ -243,11 +228,10 @@ def new_run(request):
         initial["name"] = draft.name
     if rerun is not None:
         initial |= forms.rerun_initial(rerun)
-    mode = request.GET.get("mode") if request.GET.get("mode") in NewRunMode.Mode.values else _mode(request.user)  # ?mode= links
-    switch = request.method == "POST" and request.POST.get("switch") in NewRunMode.Mode.values
+    mode = request.GET.get("mode") if request.GET.get("mode") in MODES else BASIC  # ?mode= links
+    switch = request.method == "POST" and request.POST.get("switch") in MODES
     if switch:  # the switch without scripts: show the page again in the other mode, with what was filled in
         mode = request.POST["switch"]
-        _save_mode(request.user, mode)
         posted = {k: (request.POST.getlist(k) if len(request.POST.getlist(k)) > 1 else request.POST.get(k)) for k in request.POST}
         initial |= {k: v for k, v in posted.items() if k not in ("csrfmiddlewaretoken", "switch", "mode")}
         for box in forms.CHECKBOXES + ("components", "price_what_passes"):
@@ -264,7 +248,7 @@ def new_run(request):
         initial=initial,
     )
     if bound:
-        mode = request.POST.get("mode") if request.POST.get("mode") in NewRunMode.Mode.values else mode
+        mode = request.POST.get("mode") if request.POST.get("mode") in MODES else mode
     if bound and form.is_valid():
         try:
             if draft is not None:
@@ -279,7 +263,7 @@ def new_run(request):
             messages.success(request, f"{run.name} is queued{' (inputs check only)' if run.settings.get('preflight_only') else ''}.")
             return redirect("calculations:run", pk=run.pk)
     if form.advanced_errors or (not bound and not switch and rerun is not None and rerun.purpose_changes):
-        mode = NewRunMode.Mode.ADVANCED  # a setting to fix, or a rerun of a run that changed its purpose's settings, is in view
+        mode = ADVANCED  # a setting to fix, or a rerun of a run that changed its purpose's settings, is in view
     return render(
         request,
         "calculations/new.html",
